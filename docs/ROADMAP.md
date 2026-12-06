@@ -1,0 +1,96 @@
+# Roadmap and Implementation Backlog
+
+## Batch overview
+
+| Batch | Scope | Status | Exit criteria |
+|---|---|---|---|
+| B0 | Repository foundation and documentation | In progress | Docs, license, templates, CI baseline, backlog |
+| B1 | Frontend foundation | Planned | Responsive shell, navigation, accessibility baseline |
+| B2 | Database and backend API | Planned | Migrations, models, auth, role enforcement, API tests |
+| B3 | Directory discovery and search | Planned | Public approved listings, filters, details, pagination |
+| B4 | Submissions and moderation | Planned | Submission flow, moderation queue, audit trail |
+| B5 | Verification and reporting | Planned | Evidence records, risk reports, distinct status dimensions |
+| B6 | Konam Browse integration | Planned | Agreed contract and tested Android handoff |
+| B7 | Security and release readiness | Planned | Security tests, privacy review, release report |
+
+## B0 — Repository foundation
+
+- [x] Create repository.
+- [x] Add product requirements.
+- [x] Add architecture and security documentation.
+- [x] Add database and API design.
+- [x] Add moderation and verification policies.
+- [x] Add browser integration contract.
+- [ ] Add CI workflow and repository templates.
+- [ ] Create GitHub issue backlog.
+- [ ] Verify license detection and repository metadata.
+
+## B1 — Frontend foundation
+
+- [ ] Initialize Next.js and TypeScript application.
+- [ ] Establish accessible design tokens and component conventions.
+- [ ] Build responsive application shell and navigation.
+- [ ] Build homepage and category landing page.
+- [ ] Add empty, loading, and error states.
+- [ ] Add baseline accessibility checks.
+
+## B2 — Database and backend
+
+- [ ] Initialize FastAPI service and configuration.
+- [ ] Define Pydantic request and response schemas.
+- [ ] Implement v3 onion address validation with unit tests.
+- [ ] Create reviewed PostgreSQL migrations.
+- [ ] Configure authentication and server-side role enforcement.
+- [ ] Implement public listing projections and private moderation access.
+- [ ] Add API tests and OpenAPI documentation.
+
+## B3 — Discovery
+
+- [ ] Display active approved listings only.
+- [ ] Implement search and category filtering.
+- [ ] Implement listing detail pages.
+- [ ] Add pagination and allowlisted sorting.
+- [ ] Display separate authenticity, availability, and risk information.
+- [ ] Add featured resources and educational pages.
+
+## B4 — Submissions and moderation
+
+- [ ] Build authenticated submission form.
+- [ ] Add duplicate detection and rate limiting.
+- [ ] Build moderation queue and detail view.
+- [ ] Implement approve, reject, request-changes, suspend, restore, and archive actions.
+- [ ] Record moderator identity, reason, and timestamp.
+- [ ] Test direct API authorization and data isolation.
+
+## B5 — Verification and reporting
+
+- [ ] Build evidence record workflow.
+- [ ] Implement authenticity outcomes and review history.
+- [ ] Implement separate availability metadata.
+- [ ] Implement risk reports and triage.
+- [ ] Add report escalation and resolution.
+- [ ] Publish clear status explanations.
+
+## B6 — Konam Browse integration
+
+- [ ] Inspect actual Konam Browse Android package and intent setup.
+- [ ] Agree final integration contract.
+- [ ] Implement explicit open action in directory.
+- [ ] Implement independent browser-side validation.
+- [ ] Test warnings, missing-browser fallback, and malformed input.
+- [ ] Confirm Tor protections are unchanged.
+
+## B7 — Security and release readiness
+
+- [ ] Complete threat model and privacy review.
+- [ ] Test SSRF resistance and absence of arbitrary fetches.
+- [ ] Test XSS, input validation, permissions, and rate limits.
+- [ ] Review dependency and workflow permissions.
+- [ ] Test backup and recovery procedures.
+- [ ] Complete Android and responsive usability checks.
+- [ ] Produce release-readiness report.
+- [ ] Obtain explicit production deployment approval.
+
+## Delivery rules
+
+Work in small pull requests. CI must pass before merge. Stop on security regressions, failed CI, unexpected scope changes, paid-service requirements, or production data changes. Production deployment, paid infrastructure, and destructive database operations require separate explicit approval.
