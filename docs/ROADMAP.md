@@ -4,7 +4,7 @@
 
 | Batch | Scope | Status | Exit criteria |
 |---|---|---|---|
-| B0 | Repository foundation and documentation | In progress | Docs, license, templates, CI baseline, backlog |
+| B0 | Repository foundation and documentation | Complete | Docs, license, templates, CI baseline, backlog |
 | B1 | Frontend foundation | Planned | Responsive shell, navigation, accessibility baseline |
 | B2 | Database and backend API | Planned | Migrations, models, auth, role enforcement, API tests |
 | B3 | Directory discovery and search | Planned | Public approved listings, filters, details, pagination |
@@ -13,7 +13,7 @@
 | B6 | Konam Browse integration | Planned | Agreed contract and tested Android handoff |
 | B7 | Security and release readiness | Planned | Security tests, privacy review, release report |
 
-## B0 — Repository foundation
+## B0 — Repository foundation (complete; CI run #7 passed)
 
 - [x] Create repository.
 - [x] Add product requirements.
@@ -21,9 +21,9 @@
 - [x] Add database and API design.
 - [x] Add moderation and verification policies.
 - [x] Add browser integration contract.
-- [ ] Add CI workflow and repository templates.
-- [ ] Create GitHub issue backlog.
-- [ ] Verify license detection and repository metadata.
+- [x] Add CI workflow and repository templates.
+- [x] Create GitHub issue backlog (B1–B7 issues #1–#7).
+- [x] Verify Apache-2.0 license detection and public repository metadata.
 
 ## B1 — Frontend foundation
 
