@@ -30,7 +30,9 @@
 - Apply output encoding and sanitization to all user-controlled text.
 
 ### Authorization
-- Enforce roles on the API server and database.
+- Validate Supabase access tokens through the configured Supabase Auth `/user` endpoint; never trust client-supplied user IDs or role metadata.
+- Forward the caller's JWT and the public anon key to PostgREST so PostgreSQL RLS remains authoritative; never use a service-role key in this API path.
+- Enforce privileged roles on the API server and database before implementing moderation routes.
 - Deny by default.
 - Protect administrative role changes.
 - Audit every moderation decision and privileged change.
