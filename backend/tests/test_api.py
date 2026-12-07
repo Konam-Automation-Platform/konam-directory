@@ -50,7 +50,7 @@ def test_create_submission_uses_verified_user_and_never_accepts_client_role(monk
         import json
         body = json.loads(request.content)
         assert body["submitter_id"] == USER_ID
-        assert body["status"] == "PENDING_REVIEW"
+        assert "status" not in body  # database default prevents client/API status assignment
         assert "role" not in body
         assert request.headers["authorization"] == "Bearer valid-user-token"
         return httpx.Response(201, json=[{
