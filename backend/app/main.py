@@ -51,7 +51,6 @@ async def create_submission(
         "proposed_description": payload.description,
         "category_id": str(payload.category_id),
         "evidence_reference": payload.evidence_reference,
-        "status": "PENDING_REVIEW",
     }
     try:
         response = await client.post(
