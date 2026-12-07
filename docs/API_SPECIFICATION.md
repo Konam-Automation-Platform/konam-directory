@@ -1,6 +1,6 @@
 # API Specification — v1 Proposal
 
-This is a proposed contract. Endpoints are not implemented yet.
+This specification records implemented v1 endpoints and planned endpoints. Supabase Auth validates bearer tokens; Supabase PostgREST enforces row-level security using the caller's token. The API uses only the public anon key and never a service-role key.
 
 Base path: /api/v1
 
@@ -34,10 +34,10 @@ Returns a curated subset of approved active listings.
 ## Authenticated endpoints
 
 ### POST /submissions
-Creates a pending submission. Requires authentication, validation, rate limiting, and abuse controls.
+**Implemented.** Creates a pending submission. Supabase Auth validates the bearer token; the verified user ID is assigned server-side. Input fields are allowlisted and v3 onion addresses are checksum-validated. The caller's JWT is forwarded to PostgREST so database RLS remains authoritative. No service-role key is used.
 
 ### GET /submissions/mine
-Returns the authenticated user's own submissions.
+**Implemented.** Returns at most 100 submissions for the verified user, with a safe response projection. Both an explicit owner filter and database RLS constrain the result.
 
 ### POST /reports
 Creates a report with a bounded reason code and description. Rate limiting and duplicate-report controls are required.
