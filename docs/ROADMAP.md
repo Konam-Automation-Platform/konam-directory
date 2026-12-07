@@ -5,7 +5,7 @@
 | Batch | Scope | Status | Exit criteria |
 |---|---|---|---|
 | B0 | Repository foundation and documentation | Complete | Docs, license, templates, CI baseline, backlog |
-| B1 | Frontend foundation | In progress | Responsive shell, navigation, accessibility baseline |
+| B1 | Frontend foundation | Complete | Responsive shell, navigation, empty/loading/error states, accessibility baseline, CI and production build passed (CI #37) |
 | B2 | Database and backend API | Planned | Migrations, models, auth, role enforcement, API tests |
 | B3 | Directory discovery and search | Planned | Public approved listings, filters, details, pagination |
 | B4 | Submissions and moderation | Planned | Submission flow, moderation queue, audit trail |
@@ -31,8 +31,9 @@
 - [x] Establish accessible design tokens and component conventions.
 - [x] Build responsive application shell and navigation.
 - [x] Build homepage and category landing page.
-- [x] Add empty and not-found states; loading and network error states remain for API integration.
-- [ ] Add baseline accessibility checks.
+- [x] Add empty, not-found, loading, and network-error/offline guidance states.
+- [x] Add baseline accessibility checks and component tests.
+- [x] Verify lint, type checks, tests, and production build (CI #37).
 
 ## B2 — Database and backend
 
