@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.tsx"
+    "test": "tsx --tsconfig tsconfig.test.json --test tests/*.test.tsx"
   },
   "dependencies": {
     "next": "^15.5.6",
