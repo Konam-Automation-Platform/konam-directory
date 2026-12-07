@@ -44,7 +44,7 @@ begin
         raise exception 'moderator role required' using errcode = '42501';
     end if;
 
-    if p_decision not in ('APPROVED', 'REJECTED') then
+    if p_decision is null or p_decision not in ('APPROVED', 'REJECTED') then
         raise exception 'decision must be APPROVED or REJECTED' using errcode = '22023';
     end if;
 
