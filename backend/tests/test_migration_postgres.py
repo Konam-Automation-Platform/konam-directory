@@ -135,7 +135,8 @@ def test_second_submitter_cannot_read_first_submitters_submission(migrated_datab
     with psycopg.connect(DATABASE_URL) as conn:
         conn.execute("set role authenticated")
         conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_b"]),))
-        assert conn.execute("select count(*) from public.submissions").fetchone()[0] == 1
+        rows = conn.execute("select proposed_name from public.submissions order by proposed_name").fetchall()
+        assert rows == [("B submission",), ("Duplicate address submission",)]
 
 
 def test_submitter_cannot_execute_moderation_decision(migrated_database):
