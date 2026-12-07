@@ -7,7 +7,7 @@ import { SiteHeader } from "../components/site-header";
 
 test("site header exposes a named navigation landmark and home link", () => {
   const html = renderToStaticMarkup(createElement(SiteHeader));
-  assert.match(html, /<nav aria-label="Main navigation">/);
+  assert.match(html, /<nav[^>]*aria-label="Main navigation"[^>]*>/);
   assert.match(html, /aria-label="Konam Directory home"/);
   assert.match(html, /href="\/submit"/);
 });
