@@ -218,9 +218,20 @@ def test_moderator_queue_and_decision_use_live_role_and_atomic_rpc(monkeypatch):
 
 
 def test_moderation_decision_requires_reason_and_rejects_extra_fields(monkeypatch):
-    response = client.post(
-        f"/api/v1/moderation/submissions/{SUBMISSION_ID}/decision",
-        headers={"Authorization": "Bearer moderator-token"},
-        json={"decision": "APPROVED", "reason": "ok", "moderator_id": USER_ID},
-    )
-    assert response.status_code == 422
+    def handler(request):
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": USER_ID})
+        if request.url.path == "/rest/v1/profiles":
+            return httpx.Response(200, json=[{"role": "moderator"}])
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.post(
+            f"/api/v1/moderation/submissions/{SUBMISSION_ID}/decision",
+            headers={"Authorization": "Bearer moderator-token"},
+            json={"decision": "APPROVED", "reason": "ok", "moderator_id": USER_ID},
+        )
+        assert response.status_code == 422
+    finally:
+        teardown()
