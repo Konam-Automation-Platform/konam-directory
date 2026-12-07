@@ -200,7 +200,14 @@ revoke all on table public.moderation_actions from anon, authenticated;
 
 grant select (id, display_name, role, created_at, updated_at)
     on public.profiles to authenticated;
-grant select, insert, update on public.submissions to authenticated;
+grant insert, update, delete on public.categories to authenticated;
+grant select on public.submissions to authenticated;
+grant insert (
+    submitter_id, proposed_name, proposed_onion_address,
+    proposed_description, category_id, evidence_reference
+) on public.submissions to authenticated;
+grant update (status, moderator_id, moderator_reason, decided_at, updated_at)
+    on public.submissions to authenticated;
 grant select on public.moderation_actions to authenticated;
 
 -- Column grants plus security-invoker views ensure the public contract cannot expose private fields.
