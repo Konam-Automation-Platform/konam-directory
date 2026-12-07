@@ -68,3 +68,17 @@ class SubmissionCreate(BaseModel):
         if not is_valid_v3_onion_address(value):
             raise ValueError("A valid Tor v3 onion address is required")
         return value
+
+
+class SubmissionRecord(BaseModel):
+    """Safe, owner-visible projection of a user's own submission."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    proposed_name: str
+    proposed_onion_address: str
+    proposed_description: str
+    category_id: UUID
+    status: str
+    created_at: datetime
