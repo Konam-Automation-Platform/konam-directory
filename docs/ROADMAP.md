@@ -5,7 +5,7 @@
 | Batch | Scope | Status | Exit criteria |
 |---|---|---|---|
 | B0 | Repository foundation and documentation | Complete | Docs, license, templates, CI baseline, backlog |
-| B1 | Frontend foundation | Planned | Responsive shell, navigation, accessibility baseline |
+| B1 | Frontend foundation | In progress | Responsive shell, navigation, accessibility baseline |
 | B2 | Database and backend API | Planned | Migrations, models, auth, role enforcement, API tests |
 | B3 | Directory discovery and search | Planned | Public approved listings, filters, details, pagination |
 | B4 | Submissions and moderation | Planned | Submission flow, moderation queue, audit trail |
@@ -27,11 +27,11 @@
 
 ## B1 — Frontend foundation
 
-- [ ] Initialize Next.js and TypeScript application.
-- [ ] Establish accessible design tokens and component conventions.
-- [ ] Build responsive application shell and navigation.
-- [ ] Build homepage and category landing page.
-- [ ] Add empty, loading, and error states.
+- [x] Initialize Next.js and TypeScript application.
+- [x] Establish accessible design tokens and component conventions.
+- [x] Build responsive application shell and navigation.
+- [x] Build homepage and category landing page.
+- [x] Add empty and not-found states; loading and network error states remain for API integration.
 - [ ] Add baseline accessibility checks.
 
 ## B2 — Database and backend
