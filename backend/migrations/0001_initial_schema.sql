@@ -190,6 +190,19 @@ using ((select private.current_app_role()) = 'administrator');
 
 -- Audit rows are append-only through trusted server operations; no client write policies.
 
+-- Remove any platform/default table grants before adding the minimum required privileges.
+-- This is scoped to these new tables only; it does not alter unrelated public-schema objects.
+revoke all on table public.profiles from anon, authenticated;
+revoke all on table public.categories from anon, authenticated;
+revoke all on table public.listings from anon, authenticated;
+revoke all on table public.submissions from anon, authenticated;
+revoke all on table public.moderation_actions from anon, authenticated;
+
+grant select (id, display_name, role, created_at, updated_at)
+    on public.profiles to authenticated;
+grant select, insert, update on public.submissions to authenticated;
+grant select on public.moderation_actions to authenticated;
+
 -- Column grants plus security-invoker views ensure the public contract cannot expose private fields.
 grant select (id, slug, name, description, sort_order)
     on public.categories to anon, authenticated;
