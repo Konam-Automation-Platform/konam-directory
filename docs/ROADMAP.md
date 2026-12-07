@@ -40,9 +40,9 @@
 - [ ] Initialize FastAPI service and configuration.
 - [x] Define initial strict Pydantic public-listing and submission schemas.
 - [x] Implement strict v3 onion address syntax, version, and checksum validation with unit tests.
-- [ ] Create reviewed PostgreSQL migrations.
-- [ ] Configure authentication and server-side role enforcement.
-- [ ] Implement public listing projections and private moderation access.
+- [x] Prepare initial PostgreSQL schema migration and least-privilege/RLS policies for review (not applied).
+- [ ] Validate Supabase Auth integration, role enforcement, and RLS policies against a disposable PostgreSQL/Supabase test environment.
+- [x] Define allowlisted public listing/category projections and private moderation access policies in the review-only migration.
 - [x] Add initial health-endpoint and schema/validation API tests to CI.\n- [ ] Expand endpoint tests and review generated OpenAPI contract.
 
 ## B3 — Discovery
