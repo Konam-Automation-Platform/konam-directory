@@ -1,4 +1,4 @@
-"""Explicit API schemas. Public responses intentionally exclude private fields."""
+"""Explicit API schemas. Private moderation fields have separate allowlists."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -82,3 +82,48 @@ class SubmissionRecord(BaseModel):
     category_id: UUID
     status: str
     created_at: datetime
+
+
+class ModeratorSubmission(BaseModel):
+    """Moderator-only queue projection; never used by public or submitter routes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    proposed_name: str
+    proposed_onion_address: str
+    proposed_description: str
+    category_id: UUID
+    evidence_reference: str | None = None
+    status: str
+    created_at: datetime
+
+
+class ModerationDecision(StrEnum):
+    approved = "APPROVED"
+    rejected = "REJECTED"
+
+
+class ModerationDecisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: ModerationDecision
+    reason: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        if len(value.strip()) < 3:
+            raise ValueError("A meaningful moderation reason is required")
+        return value.strip()
+
+
+class ModerationDecisionRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    proposed_name: str
+    proposed_onion_address: str
+    status: ModerationDecision
+    moderator_reason: str
+    decided_at: datetime
