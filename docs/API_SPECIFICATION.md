@@ -1,6 +1,6 @@
 # API Specification — v1
 
-This specification records implemented v1 endpoints and planned endpoints. Supabase Auth validates bearer tokens; Supabase PostgREST enforces row-level security using the caller's token. The API uses only the public anon key and never a service-role key.
+This specification records implemented v1 endpoints. Supabase Auth validates bearer tokens for authenticated routes; Supabase PostgREST enforces row-level security using the caller's token. Public discovery uses only the public anon key and allowlisted database views. The API never uses a service-role key.
 
 Base path: /api/v1
 
@@ -9,8 +9,20 @@ Base path: /api/v1
 ### GET /health
 Returns a minimal health response.
 
-### GET /categories and GET /listings
-Planned public discovery endpoints. Listings must expose active approved records only.
+### GET /categories
+**Implemented.** Returns active categories from `public.public_categories`, ordered by configured sort order and name. The response excludes internal activation and audit fields.
+
+### GET /listings
+**Implemented.** Returns active listings from `public.public_listings` only. Supports:
+- `page` (1–100000, default 1)
+- `page_size` (1–50, default 20)
+- `category` (category slug)
+- `q` (bounded text search across listing name and description)
+- `sort` (`recent`, `oldest`, `name_asc`, or `name_desc`)
+
+The response contains `items`, `total`, `page`, `page_size`, and `total_pages`. Search text is normalized before being passed into PostgREST filter syntax. Sort fields are allowlisted. Database RLS and the public view remain authoritative for active-publication filtering. No submitted, pending, rejected, suspended, or archived record is returned.
+
+The public listing schema is strict and allowlisted. It does not expose submitter identity, private evidence references, moderator notes, auth data, or moderation audit metadata. The API does not fetch onion destinations or evidence URLs.
 
 ## Authenticated submitter endpoints
 

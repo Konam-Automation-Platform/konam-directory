@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
+from .public import router as public_router
 from .schemas import (
     ModerationDecisionCreate,
     ModerationDecisionRecord,
@@ -24,12 +25,13 @@ from .supabase import (
 
 app = FastAPI(
     title="Konam Directory API",
-    version="0.3.0",
+    version="0.4.0",
     description=(
         "Curated directory metadata API. This service does not fetch onion URLs, "
         "proxy visitor traffic, or crawl Tor services."
     ),
 )
+app.include_router(public_router)
 
 
 @app.get("/api/v1/health", tags=["health"])

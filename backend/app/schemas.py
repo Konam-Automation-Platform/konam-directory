@@ -29,6 +29,17 @@ class RiskStatus(StrEnum):
     under_investigation = "UNDER_INVESTIGATION"
 
 
+class PublicCategory(BaseModel):
+    """Public category projection; internal activation and audit fields are excluded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    slug: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(max_length=500)
+
+
 class PublicListing(BaseModel):
     """Allowlisted public projection; private fields are rejected, not serialized."""
 
@@ -51,6 +62,18 @@ class PublicListing(BaseModel):
         if not is_valid_v3_onion_address(value):
             raise ValueError("A valid Tor v3 onion address is required")
         return value
+
+
+class PublicListingPage(BaseModel):
+    """Stable pagination envelope for public discovery."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[PublicListing]
+    total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=50)
+    total_pages: int = Field(ge=0)
 
 
 class SubmissionCreate(BaseModel):

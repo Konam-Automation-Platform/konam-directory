@@ -34,6 +34,114 @@ def test_health_returns_minimal_status():
     assert "secret" not in response.json()
 
 
+def test_public_categories_use_active_public_view_and_safe_projection(monkeypatch):
+    def handler(request):
+        assert request.url.path == "/rest/v1/public_categories"
+        assert request.url.params.get("select") == "id,slug,name,description"
+        assert request.headers["apikey"] == "test-anon-key"
+        assert "authorization" not in request.headers
+        return httpx.Response(200, json=[{
+            "id": CATEGORY_ID,
+            "slug": "privacy-security",
+            "name": "Privacy & security",
+            "description": "Privacy resources",
+        }])
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.get("/api/v1/categories")
+        assert response.status_code == 200
+        assert response.json()[0]["slug"] == "privacy-security"
+        assert "is_active" not in response.json()[0]
+    finally:
+        teardown()
+
+
+def test_public_listing_search_filter_sort_and_pagination_are_bounded(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        assert request.url.path == "/rest/v1/public_listings"
+        seen.update(dict(request.url.params))
+        assert request.headers["prefer"] == "count=exact"
+        assert request.headers["apikey"] == "test-anon-key"
+        return httpx.Response(
+            200,
+            headers={"Content-Range": "20-39/43"},
+            json=[{
+                "id": SUBMISSION_ID,
+                "name": "Privacy resource",
+                "onion_address": ONION,
+                "description": "A reviewed resource",
+                "category": "privacy-security",
+                "authenticity_status": "UNVERIFIED",
+                "availability_status": "UNKNOWN",
+                "risk_status": "NO_KNOWN_CONCERNS_REPORTED",
+                "reviewed_at": "2026-12-07T00:00:00Z",
+                "last_checked_at": None,
+            }],
+        )
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.get(
+            "/api/v1/listings",
+            params={
+                "page": 2,
+                "page_size": 20,
+                "category": "privacy-security",
+                "q": "privacy (tools), safe",
+                "sort": "name_asc",
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["total"] == 43
+        assert body["page"] == 2
+        assert body["total_pages"] == 3
+        assert len(body["items"]) == 1
+        assert "evidence_reference" not in body["items"][0]
+        assert "moderator_reason" not in body["items"][0]
+        assert seen["category"] == "eq.privacy-security"
+        assert seen["order"] == "name.asc"
+        assert seen["limit"] == "20"
+        assert seen["offset"] == "20"
+        assert "privacy tools safe" in seen["or"]
+    finally:
+        teardown()
+
+
+def test_public_listing_rejects_invalid_filters_and_private_fields(monkeypatch):
+    configure(monkeypatch, lambda request: httpx.Response(200, json=[]))
+    try:
+        assert client.get("/api/v1/listings", params={"sort": "submitter_id"}).status_code == 422
+        assert client.get("/api/v1/listings", params={"page_size": 500}).status_code == 422
+    finally:
+        teardown()
+
+    def private_response(request):
+        return httpx.Response(200, json=[{
+            "id": SUBMISSION_ID,
+            "name": "Private leak",
+            "onion_address": ONION,
+            "description": "Not public",
+            "category": "privacy-security",
+            "authenticity_status": "UNVERIFIED",
+            "availability_status": "UNKNOWN",
+            "risk_status": "NO_KNOWN_CONCERNS_REPORTED",
+            "reviewed_at": None,
+            "last_checked_at": None,
+            "evidence_reference": "private",
+        }])
+
+    configure(monkeypatch, private_response)
+    try:
+        response = client.get("/api/v1/listings")
+        assert response.status_code == 502
+    finally:
+        teardown()
+
+
 def test_submission_requires_bearer_token(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://konam-test.supabase.co")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "test-anon-key")
