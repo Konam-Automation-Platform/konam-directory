@@ -211,12 +211,12 @@ grant update (status, moderator_id, moderator_reason, decided_at, updated_at)
 grant select on public.moderation_actions to authenticated;
 
 -- Column grants plus security-invoker views ensure the public contract cannot expose private fields.
-grant select (id, slug, name, description, sort_order)
+grant select (id, slug, name, description, sort_order, is_active)
     on public.categories to anon, authenticated;
 grant select (
     id, category_id, name, onion_address, description,
     authenticity_status, availability_status, risk_status,
-    reviewed_at, last_checked_at, updated_at
+    reviewed_at, last_checked_at, updated_at, publication_status
 ) on public.listings to anon, authenticated;
 
 create or replace view public.public_categories
