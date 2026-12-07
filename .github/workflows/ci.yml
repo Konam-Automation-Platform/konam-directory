@@ -44,5 +44,7 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npm run typecheck
+      - name: Component and accessibility baseline tests
+        run: npm test
       - name: Production build validation
         run: npm run build
