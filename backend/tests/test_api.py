@@ -8,7 +8,7 @@ client = TestClient(app)
 USER_ID = "7b0e9e9d-88f2-4d72-a4e5-cae3b2e9f50c"
 CATEGORY_ID = "1b20f59e-4936-4b14-8a75-f1fd3dd03d8a"
 SUBMISSION_ID = "a71a6f44-cf2a-42ec-b9ca-f1f2e5a0d3ef"
-ONION = "a" * 56 + ".onion"
+ONION = "6tlgxclkojrl64d3bkgzqu5not2oiabk35ote4wjkwrvvjpsgx7yulad.onion"
 
 
 def configure(monkeypatch, handler):
