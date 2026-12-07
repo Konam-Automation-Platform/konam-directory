@@ -1,4 +1,4 @@
-"""Execute the review migration against an ephemeral PostgreSQL/Supabase-auth fixture.
+"""Execute both review migrations against an ephemeral PostgreSQL/Supabase-auth fixture.
 
 The CI job supplies DATABASE_URL. This test never targets a hosted Supabase project.
 """
@@ -12,7 +12,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is only set in CI")
 
 
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="module")
 def migrated_database():
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         conn.execute("""
@@ -36,40 +36,52 @@ def migrated_database():
         """)
         conn.execute("grant usage on schema auth to anon, authenticated")
         conn.execute("grant execute on function auth.uid() to anon, authenticated")
-        migration = (os.path.join(os.path.dirname(__file__), "..", "migrations", "0001_initial_schema.sql"))
-        with open(migration, encoding="utf-8") as sql_file:
-            conn.execute(sql_file.read())
 
-        user_a, user_b = uuid4(), uuid4()
+        migration_dir = os.path.join(os.path.dirname(__file__), "..", "migrations")
+        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql"):
+            with open(os.path.join(migration_dir, filename), encoding="utf-8") as sql_file:
+                conn.execute(sql_file.read())
+
+        user_a, user_b, moderator = uuid4(), uuid4(), uuid4()
         category = uuid4()
         conn.execute(
-            "insert into auth.users (id, raw_user_meta_data) values (%s, %s), (%s, %s)",
+            "insert into auth.users (id, raw_user_meta_data) values (%s, %s), (%s, %s), (%s, %s)",
             (user_a, '{"display_name":"Submitter A","role":"administrator"}',
-             user_b, '{"display_name":"Submitter B"}'),
+             user_b, '{"display_name":"Submitter B"}',
+             moderator, '{"display_name":"Moderator","role":"administrator"}'),
         )
+        conn.execute("update public.profiles set role = 'moderator' where id = %s", (moderator,))
         conn.execute(
             """insert into public.categories (id, slug, name, description)
                values (%s, 'privacy-tools', 'Privacy Tools', 'Public category')""",
             (category,),
         )
-        active_id, pending_id = uuid4(), uuid4()
+        active_id = uuid4()
         conn.execute(
             """insert into public.listings
                (id, category_id, name, onion_address, description, publication_status)
-               values
-               (%s, %s, 'Active listing', %s, 'Public description', 'ACTIVE'),
-               (%s, %s, 'Pending listing', %s, 'Not public', 'PENDING_REVIEW')""",
-            (active_id, category, "a" * 56 + ".onion",
-             pending_id, category, "b" * 56 + ".onion"),
+               values (%s, %s, 'Active listing', %s, 'Public description', 'ACTIVE')""",
+            (active_id, category, "a" * 56 + ".onion"),
         )
+        submission_a, submission_b, duplicate_submission = uuid4(), uuid4(), uuid4()
         conn.execute(
             """insert into public.submissions
-               (submitter_id, proposed_name, proposed_onion_address,
-                proposed_description, category_id)
-               values (%s, 'A submission', %s, 'Private submission', %s)""",
-            (user_a, "c" * 56 + ".onion", category),
+               (id, submitter_id, proposed_name, proposed_onion_address,
+                proposed_description, category_id, evidence_reference)
+               values
+               (%s, %s, 'A submission', %s, 'Private submission A', %s, 'https://evidence.example/a'),
+               (%s, %s, 'B submission', %s, 'Private submission B', %s, null),
+               (%s, %s, 'Duplicate address submission', %s, 'Must fail atomically', %s, null)""",
+            (submission_a, user_a, "c" * 56 + ".onion", category,
+             submission_b, user_b, "d" * 56 + ".onion", category,
+             duplicate_submission, user_b, "a" * 56 + ".onion", category),
         )
-    return {"user_a": user_a, "user_b": user_b, "active_id": active_id}
+    return {
+        "user_a": user_a, "user_b": user_b, "moderator": moderator,
+        "active_id": active_id, "submission_a": submission_a,
+        "submission_b": submission_b, "duplicate_submission": duplicate_submission,
+        "category": category,
+    }
 
 
 def test_migration_executes_and_signup_role_cannot_be_self_assigned(migrated_database):
@@ -103,7 +115,7 @@ def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_
                     """insert into public.listings
                        (category_id, name, onion_address, description)
                        select id, 'Injected', %s, 'No direct writes' from public.categories limit 1""",
-                    ("d" * 56 + ".onion",),
+                    ("e" * 56 + ".onion",),
                 )
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction():
@@ -111,10 +123,112 @@ def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_
                     "update public.profiles set role = 'administrator' where id = %s",
                     (migrated_database["user_a"],),
                 )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction():
+                conn.execute(
+                    "update public.submissions set status = 'APPROVED' where id = %s",
+                    (migrated_database["submission_a"],),
+                )
 
 
 def test_second_submitter_cannot_read_first_submitters_submission(migrated_database):
     with psycopg.connect(DATABASE_URL) as conn:
         conn.execute("set role authenticated")
         conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_b"]),))
-        assert conn.execute("select count(*) from public.submissions").fetchone()[0] == 0
+        rows = conn.execute("select proposed_name from public.submissions order by proposed_name").fetchall()
+        assert rows == [("B submission",), ("Duplicate address submission",)]
+
+
+def test_submitter_cannot_execute_moderation_decision(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.moderate_submission(%s, 'APPROVED', 'Not authorized')",
+                    (migrated_database["submission_a"],),
+                )
+
+
+def test_moderator_approval_creates_listing_and_audit_atomically(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        result = conn.execute(
+            "select status::text, moderator_reason from public.moderate_submission(%s, 'APPROVED', 'Evidence reviewed and accepted')",
+            (migrated_database["submission_a"],),
+        ).fetchone()
+        assert result == ("APPROVED", "Evidence reviewed and accepted")
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        status = conn.execute(
+            "select status::text from public.submissions where id = %s",
+            (migrated_database["submission_a"],),
+        ).fetchone()[0]
+        audit = conn.execute(
+            "select action, reason from public.moderation_actions where target_id = %s",
+            (migrated_database["submission_a"],),
+        ).fetchone()
+        listing = conn.execute(
+            "select publication_status::text from public.listings where onion_address = %s",
+            ("c" * 56 + ".onion",),
+        ).fetchone()[0]
+        assert status == "APPROVED"
+        assert audit == ("SUBMISSION_APPROVED", "Evidence reviewed and accepted")
+        assert listing == "ACTIVE"
+
+
+def test_moderator_can_read_pending_queue_but_submitter_cannot_read_others(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        assert conn.execute(
+            "select count(*) from public.submissions where status = 'PENDING_REVIEW' and id = %s",
+            (migrated_database["submission_b"],),
+        ).fetchone()[0] == 1
+
+
+def test_approval_constraint_failure_rolls_back_decision_and_audit(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.moderate_submission(%s, 'APPROVED', 'Reviewed duplicate address')",
+                    (migrated_database["duplicate_submission"],),
+                )
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        state = conn.execute(
+            "select status::text, moderator_id, decided_at from public.submissions where id = %s",
+            (migrated_database["duplicate_submission"],),
+        ).fetchone()
+        audit_count = conn.execute(
+            "select count(*) from public.moderation_actions where target_id = %s",
+            (migrated_database["duplicate_submission"],),
+        ).fetchone()[0]
+        assert state == ("PENDING_REVIEW", None, None)
+        assert audit_count == 0
+
+
+def test_moderator_can_reject_with_audited_reason(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        result = conn.execute(
+            "select status::text, moderator_reason from public.moderate_submission(%s, 'REJECTED', 'Insufficient evidence')",
+            (migrated_database["submission_b"],),
+        ).fetchone()
+        assert result == ("REJECTED", "Insufficient evidence")
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        assert conn.execute(
+            "select action from public.moderation_actions where target_id = %s",
+            (migrated_database["submission_b"],),
+        ).fetchone()[0] == "SUBMISSION_REJECTED"
+        assert conn.execute(
+            "select count(*) from public.listings where onion_address = %s",
+            ("d" * 56 + ".onion",),
+        ).fetchone()[0] == 0

@@ -6,7 +6,7 @@ access token is forwarded; the service-role key is never used or accepted.
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 import os
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -80,6 +80,34 @@ async def require_user(
     return CurrentUser(id=user_id)
 
 
+async def require_moderator(
+    user: CurrentUser = Depends(require_user),
+    authorization: Annotated[str | None, Header()] = None,
+    settings: SupabaseSettings = Depends(get_settings),
+    client: httpx.AsyncClient = Depends(get_http_client),
+) -> CurrentUser:
+    """Read the caller's current database role; never trust JWT/user metadata roles."""
+    token = bearer_token(authorization)
+    try:
+        response = await client.get(
+            f"{settings.url}/rest/v1/profiles",
+            params={"select": "role", "id": f"eq.{user.id}", "limit": "1"},
+            headers=user_headers(settings, token),
+        )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Authorization service unavailable") from None
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Authorization service unavailable")
+    try:
+        rows = response.json()
+        role = rows[0]["role"] if isinstance(rows, list) and rows else None
+    except (ValueError, TypeError, KeyError, IndexError):
+        raise HTTPException(status_code=503, detail="Invalid authorization response") from None
+    if role not in ("moderator", "administrator"):
+        raise HTTPException(status_code=403, detail="Moderator access required")
+    return user
+
+
 def user_headers(settings: SupabaseSettings, token: str) -> dict[str, str]:
     return {
         "apikey": settings.anon_key,
@@ -91,4 +119,7 @@ def user_headers(settings: SupabaseSettings, token: str) -> dict[str, str]:
 def bearer_token(authorization: str | None) -> str:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
-    return authorization[7:].strip()
+    token = authorization[7:].strip()
+    if not token or len(token) > 8192:
+        raise HTTPException(status_code=401, detail="Invalid access token")
+    return token
