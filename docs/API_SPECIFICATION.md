@@ -1,4 +1,4 @@
-# API Specification — v1 Proposal
+# API Specification — v1
 
 This specification records implemented v1 endpoints and planned endpoints. Supabase Auth validates bearer tokens; Supabase PostgREST enforces row-level security using the caller's token. The API uses only the public anon key and never a service-role key.
 
@@ -7,79 +7,45 @@ Base path: /api/v1
 ## Public endpoints
 
 ### GET /health
-Returns service health without exposing secrets or internal infrastructure details.
+Returns a minimal health response.
 
-### GET /categories
-Returns active public categories.
+### GET /categories and GET /listings
+Planned public discovery endpoints. Listings must expose active approved records only.
 
-### GET /listings
-Returns approved active listings only.
-
-Query parameters:
-- q: optional bounded search string.
-- category: optional category slug.
-- page: 1-based page number.
-- page_size: bounded integer with a conservative maximum.
-- sort: allowlisted values only, such as recently_reviewed or name.
-
-### GET /listings/{id}
-Returns the public projection of one active listing. Suspended, pending, rejected, and archived records must not be disclosed.
-
-### GET /search
-Optional dedicated search route; may be implemented as query parameters on GET /listings instead to avoid duplicate behavior.
-
-### GET /featured
-Returns a curated subset of approved active listings.
-
-## Authenticated endpoints
+## Authenticated submitter endpoints
 
 ### POST /submissions
-**Implemented.** Creates a pending submission. Supabase Auth validates the bearer token; the verified user ID is assigned server-side. Input fields are allowlisted and v3 onion addresses are checksum-validated. The caller's JWT is forwarded to PostgREST so database RLS remains authoritative. No service-role key is used.
+**Implemented.** Creates a pending submission. Supabase Auth validates the bearer token; the verified user ID is assigned server-side. Input fields are allowlisted and v3 onion addresses are checksum-validated. The caller JWT is forwarded to PostgREST so database RLS remains authoritative.
 
 ### GET /submissions/mine
-**Implemented.** Returns at most 100 submissions for the verified user, with a safe response projection. Both an explicit owner filter and database RLS constrain the result.
-
-### POST /reports
-Creates a report with a bounded reason code and description. Rate limiting and duplicate-report controls are required.
+**Implemented.** Returns at most 100 submissions for the verified user, with a safe response projection. Explicit owner filter and database RLS both constrain results.
 
 ## Moderator endpoints
 
-Moderator routes must be added only with explicit server-side role enforcement:
-- GET /moderation/submissions
-- POST /moderation/submissions/{id}/decision
-- POST /moderation/listings/{id}/status
-- GET /moderation/reports
-- POST /moderation/reports/{id}/decision
+### GET /moderation/submissions
+**Implemented.** Returns at most 100 pending submissions in creation order. The API checks the caller current profiles.role using their bearer token. PostgreSQL RLS independently limits cross-user submission reads to moderators and administrators. The moderator response includes the evidence reference; it is not included in submitter or public projections.
 
-Every privileged action records actor, target, action, reason, and timestamp.
+### POST /moderation/submissions/{id}/decision
+**Implemented.** Accepts only APPROVED or REJECTED and requires a reason of 3–2000 characters. The API checks the live profile role, then calls public.moderate_submission with the caller JWT. The database function rechecks the role, locks the pending submission, records the decision, and inserts the audit event in one transaction. Repeated decisions are rejected.
+
+Approval creates an active listing with authenticity UNVERIFIED, availability UNKNOWN, and risk NO_KNOWN_CONCERNS_REPORTED. Approval does not imply that the onion service is authentic, safe, or available. Duplicate onion addresses or other listing constraint failures abort the transaction, leaving no partial decision or audit row.
+
+## Authorization and audit guarantees
+- The API never trusts client-supplied role or actor identifiers.
+- Role is read from the current profiles row, not user-editable auth metadata.
+- Authenticated users have no direct UPDATE privilege on submissions.
+- The database decision function independently rejects non-moderators.
+- Moderation audit rows are appended inside the same transaction as the decision.
+- The service-role key is not used.
 
 ## Public listing response
-
-The public representation may contain:
-- id
-- name
-- onion_address
-- description
-- category
-- claimed_operator, if approved for public display
-- authenticity_status
-- availability_status
-- risk_status
-- reviewed_at
-- last_checked_at
-
-It must never contain submitter email, private moderator notes, private evidence, authentication data, or internal audit metadata.
+Must never contain submitter email, private moderator notes, private evidence, authentication data, or internal audit metadata.
 
 ## Validation and errors
-
-- Validate UUID path identifiers.
-- Validate v3 onion address syntax and reject credentials, ports, query strings, fragments, and non-onion schemes in the onion-address field.
+- Validate UUID path identifiers and checksum-valid Tor v3 onion addresses.
 - Limit request body size and text lengths.
 - Escape output at rendering boundaries.
-- Use consistent error responses without stack traces.
 - Apply rate limits to authentication, search, submissions, and reports.
 - Never fetch submitted evidence URLs from the API server.
 
-## Versioning and compatibility
-
-Use additive changes where possible. Breaking changes require a new API version and migration notes. Publish OpenAPI documentation when the API is implemented.
+Hosted database migrations require separate approval.
