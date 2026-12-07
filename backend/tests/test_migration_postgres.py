@@ -63,21 +63,24 @@ def migrated_database():
                values (%s, %s, 'Active listing', %s, 'Public description', 'ACTIVE')""",
             (active_id, category, "a" * 56 + ".onion"),
         )
-        submission_a, submission_b = uuid4(), uuid4()
+        submission_a, submission_b, duplicate_submission = uuid4(), uuid4(), uuid4()
         conn.execute(
             """insert into public.submissions
                (id, submitter_id, proposed_name, proposed_onion_address,
                 proposed_description, category_id, evidence_reference)
                values
                (%s, %s, 'A submission', %s, 'Private submission A', %s, 'https://evidence.example/a'),
-               (%s, %s, 'B submission', %s, 'Private submission B', %s, null)""",
+               (%s, %s, 'B submission', %s, 'Private submission B', %s, null),
+               (%s, %s, 'Duplicate address submission', %s, 'Must fail atomically', %s, null)""",
             (submission_a, user_a, "c" * 56 + ".onion", category,
-             submission_b, user_b, "d" * 56 + ".onion", category),
+             submission_b, user_b, "d" * 56 + ".onion", category,
+             duplicate_submission, user_b, "a" * 56 + ".onion", category),
         )
     return {
         "user_a": user_a, "user_b": user_b, "moderator": moderator,
         "active_id": active_id, "submission_a": submission_a,
-        "submission_b": submission_b, "category": category,
+        "submission_b": submission_b, "duplicate_submission": duplicate_submission,
+        "category": category,
     }
 
 
@@ -180,5 +183,51 @@ def test_moderator_can_read_pending_queue_but_submitter_cannot_read_others(migra
         conn.execute("set role authenticated")
         conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
         assert conn.execute(
-            "select count(*) from public.submissions where status = 'PENDING_REVIEW'"
-        ).fetchone()[0] == 2
+            "select count(*) from public.submissions where status = 'PENDING_REVIEW' and id = %s",
+            (migrated_database["submission_b"],),
+        ).fetchone()[0] == 1
+
+
+def test_approval_constraint_failure_rolls_back_decision_and_audit(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.moderate_submission(%s, 'APPROVED', 'Reviewed duplicate address')",
+                    (migrated_database["duplicate_submission"],),
+                )
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        state = conn.execute(
+            "select status::text, moderator_id, decided_at from public.submissions where id = %s",
+            (migrated_database["duplicate_submission"],),
+        ).fetchone()
+        audit_count = conn.execute(
+            "select count(*) from public.moderation_actions where target_id = %s",
+            (migrated_database["duplicate_submission"],),
+        ).fetchone()[0]
+        assert state == ("PENDING_REVIEW", None, None)
+        assert audit_count == 0
+
+
+def test_moderator_can_reject_with_audited_reason(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        result = conn.execute(
+            "select status::text, moderator_reason from public.moderate_submission(%s, 'REJECTED', 'Insufficient evidence')",
+            (migrated_database["submission_b"],),
+        ).fetchone()
+        assert result == ("REJECTED", "Insufficient evidence")
+
+    with psycopg.connect(DATABASE_URL) as conn:
+        assert conn.execute(
+            "select action from public.moderation_actions where target_id = %s",
+            (migrated_database["submission_b"],),
+        ).fetchone()[0] == "SUBMISSION_REJECTED"
+        assert conn.execute(
+            "select count(*) from public.listings where onion_address = %s",
+            ("d" * 56 + ".onion",),
+        ).fetchone()[0] == 0
