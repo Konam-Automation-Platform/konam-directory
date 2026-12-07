@@ -87,7 +87,8 @@ def test_anon_sees_only_active_allowlisted_listing_projection(migrated_database)
         rows = conn.execute("select name from public.public_listings").fetchall()
         assert rows == [("Active listing",)]
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("select * from public.listings")
+            with conn.transaction():
+                conn.execute("select * from public.listings")
 
 
 def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_database):
@@ -97,17 +98,19 @@ def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_
         rows = conn.execute("select proposed_name from public.submissions").fetchall()
         assert rows == [("A submission",)]
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute(
-                """insert into public.listings
-                   (category_id, name, onion_address, description)
-                   select id, 'Injected', %s, 'No direct writes' from public.categories limit 1""",
-                ("d" * 56 + ".onion",),
-            )
+            with conn.transaction():
+                conn.execute(
+                    """insert into public.listings
+                       (category_id, name, onion_address, description)
+                       select id, 'Injected', %s, 'No direct writes' from public.categories limit 1""",
+                    ("d" * 56 + ".onion",),
+                )
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute(
-                "update public.profiles set role = 'administrator' where id = %s",
-                (migrated_database["user_a"],),
-            )
+            with conn.transaction():
+                conn.execute(
+                    "update public.profiles set role = 'administrator' where id = %s",
+                    (migrated_database["user_a"],),
+                )
 
 
 def test_second_submitter_cannot_read_first_submitters_submission(migrated_database):
