@@ -343,3 +343,52 @@ def test_moderation_decision_requires_reason_and_rejects_extra_fields(monkeypatc
         assert response.status_code == 422
     finally:
         teardown()
+
+
+def test_public_listing_detail_returns_only_allowlisted_record(monkeypatch):
+    def handler(request):
+        assert request.url.path == "/rest/v1/public_listings"
+        assert request.url.params.get("id") == f"eq.{SUBMISSION_ID}"
+        assert request.url.params.get("limit") == "1"
+        assert "authorization" not in request.headers
+        return httpx.Response(200, json=[{
+            "id": SUBMISSION_ID,
+            "name": "Public privacy resource",
+            "onion_address": ONION,
+            "description": "A public listing detail",
+            "category": "privacy-security",
+            "authenticity_status": "UNVERIFIED",
+            "availability_status": "UNKNOWN",
+            "risk_status": "NO_KNOWN_CONCERNS_REPORTED",
+            "reviewed_at": None,
+            "last_checked_at": None,
+        }])
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.get(f"/api/v1/listings/{SUBMISSION_ID}")
+        assert response.status_code == 200
+        assert response.json()["name"] == "Public privacy resource"
+        assert "evidence_reference" not in response.json()
+        assert "moderator_reason" not in response.json()
+        assert "submitter_id" not in response.json()
+    finally:
+        teardown()
+
+
+def test_public_listing_detail_hides_unpublished_or_unknown_ids(monkeypatch):
+    configure(monkeypatch, lambda request: httpx.Response(200, json=[]))
+    try:
+        response = client.get(f"/api/v1/listings/{SUBMISSION_ID}")
+        assert response.status_code == 404
+    finally:
+        teardown()
+
+
+def test_public_listing_detail_rejects_invalid_uuid(monkeypatch):
+    configure(monkeypatch, lambda request: httpx.Response(200, json=[]))
+    try:
+        response = client.get("/api/v1/listings/not-a-uuid")
+        assert response.status_code == 422
+    finally:
+        teardown()

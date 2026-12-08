@@ -3,6 +3,7 @@
 import re
 from math import ceil
 from typing import Annotated
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -115,5 +116,39 @@ async def list_public_listings(
             page_size=page_size,
             total_pages=ceil(total / page_size) if total else 0,
         )
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=502, detail="Invalid response from directory service") from None
+
+
+@router.get("/listings/{listing_id}", response_model=PublicListing)
+async def get_public_listing(
+    listing_id: UUID,
+    settings: SupabaseSettings = Depends(get_settings),
+    client: httpx.AsyncClient = Depends(get_http_client),
+) -> PublicListing:
+    """Return one approved public listing by stable UUID; unpublished rows remain invisible."""
+    try:
+        response = await client.get(
+            f"{settings.url}/rest/v1/public_listings",
+            params={
+                "select": LISTING_SELECT,
+                "id": f"eq.{listing_id}",
+                "limit": "1",
+            },
+            headers={"apikey": settings.anon_key},
+        )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Directory service unavailable") from None
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Directory service unavailable")
+    try:
+        rows = response.json()
+        if not isinstance(rows, list):
+            raise ValueError("Unexpected listing response")
+        if not rows:
+            raise HTTPException(status_code=404, detail="Listing not found")
+        return PublicListing.model_validate(rows[0])
+    except HTTPException:
+        raise
     except (ValueError, TypeError):
         raise HTTPException(status_code=502, detail="Invalid response from directory service") from None
