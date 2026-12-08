@@ -22,7 +22,10 @@ Returns a minimal health response.
 
 The response contains `items`, `total`, `page`, `page_size`, and `total_pages`. Search text is normalized before being passed into PostgREST filter syntax. Sort fields are allowlisted. Database RLS and the public view remain authoritative for active-publication filtering. No submitted, pending, rejected, suspended, or archived record is returned.
 
-The public listing schema is strict and allowlisted. It does not expose submitter identity, private evidence references, moderator notes, auth data, or moderation audit metadata. The API does not fetch onion destinations or evidence URLs.
+### GET /listings/{listing_id}
+**Implemented.** Returns one listing by UUID from `public.public_listings`. Unknown and unpublished IDs return 404. The response uses exactly the same strict allowlisted public projection as search results.
+
+Public listing responses never expose submitter identity, private evidence references, moderator notes, auth data, or moderation audit metadata. The API does not fetch onion destinations or evidence URLs.
 
 ## Authenticated submitter endpoints
 
@@ -49,9 +52,6 @@ Approval creates an active listing with authenticity UNVERIFIED, availability UN
 - The database decision function independently rejects non-moderators.
 - Moderation audit rows are appended inside the same transaction as the decision.
 - The service-role key is not used.
-
-## Public listing response
-Must never contain submitter email, private moderator notes, private evidence, authentication data, or internal audit metadata.
 
 ## Validation and errors
 - Validate UUID path identifiers and checksum-valid Tor v3 onion addresses.
