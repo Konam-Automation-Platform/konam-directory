@@ -38,9 +38,13 @@
 - [x] Public approved-listing endpoint backed by the public listing view.
 - [x] Category and text search filters with normalized filter input.
 - [x] Bounded pagination and allowlisted sorting.
-- [ ] Display listings in the frontend and build listing detail pages.
-- [ ] Add clear explanations of authenticity, availability, and risk statuses.
+- [x] Public listing detail endpoint by UUID, with unpublished IDs hidden.
+- [x] Render live categories and listings in the homepage and category pages.
+- [x] Add server-rendered search, sorting, pagination, and listing detail pages.
+- [x] Keep private evidence, moderator notes, and submitter data out of public UI/API projections.
+- [ ] Add clear, expanded explanations of authenticity, availability, and risk statuses.
 - [ ] Add featured resources and educational pages.
+- [ ] Configure the frontend hosting environment with the deployed API base URL and verify end-to-end against the intended database.
 
 ## B4 — Submissions and moderation
 
