@@ -394,3 +394,42 @@ def test_public_listing_detail_rejects_invalid_uuid(monkeypatch):
         assert response.status_code == 422
     finally:
         teardown()
+
+
+
+def test_submission_rpc_maps_duplicate_and_rate_limit_errors(monkeypatch):
+    from app.main import create_submission
+    from app.schemas import SubmissionCreate
+    from app.supabase import CurrentUser, SupabaseSettings
+
+    class FakeResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+    class FakeClient:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse(self.status_code)
+
+    import asyncio
+    payload = SubmissionCreate(
+        name="Test service",
+        onion_address=ONION,
+        description="A directory test entry",
+        category_id=CATEGORY_ID,
+    )
+    for remote_status, expected_status in ((409, 409), (429, 429)):
+        try:
+            asyncio.run(create_submission(
+                payload=payload,
+                authorization="Bearer valid-user-token",
+                user=CurrentUser(id=USER_ID),
+                settings=SupabaseSettings(url="https://konam-test.supabase.co", anon_key="test-anon-key"),
+                client=FakeClient(remote_status),
+            ))
+        except Exception as exc:
+            assert getattr(exc, "status_code", None) == expected_status
+        else:
+            raise AssertionError("Expected submission error")
