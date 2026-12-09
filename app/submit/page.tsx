@@ -52,7 +52,7 @@ export default async function SubmitPage({
               <button className="button button-primary" type="submit">Send for review</button>
             </form>
           )}
-          <p className="form-help"><Link href="/submissions">View my submissions</Link> · <form className="inline-form" action="/api/auth/logout" method="post"><button className="text-link" type="submit">Sign out</button></form></p>
+          <div className="form-help"><Link href="/submissions">View my submissions</Link> · <form className="inline-form" action="/api/auth/refresh" method="post"><button className="text-link" type="submit">Refresh session</button></form> · <form className="inline-form" action="/api/auth/logout" method="post"><button className="text-link" type="submit">Sign out</button></form></div>
         </>
       )}
     </main>
