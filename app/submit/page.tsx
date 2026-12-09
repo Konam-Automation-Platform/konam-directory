@@ -14,7 +14,8 @@ export default async function SubmitPage({
   searchParams: Promise<{ result?: string }>;
 }) {
   const [{ result }, session] = await Promise.all([searchParams, readSession()]);
-  const categories = session ? await getPublicCategories() : null;
+  const submissionsEnabled = process.env.DIRECTORY_SUBMISSIONS_ENABLED === "true";
+  const categories = session && submissionsEnabled ? await getPublicCategories() : null;
 
   return (
     <main id="main-content" className="category-page">
@@ -31,7 +32,9 @@ export default async function SubmitPage({
         <>
           {result && resultMessages[result] && <p className={result === "success" ? "form-help" : "form-error"} role="status">{resultMessages[result]}</p>}
           <p className="category-description">Submissions are private and enter a human moderation queue. They are not published automatically.</p>
-          {categories === null || categories.length === 0 ? (
+          {!submissionsEnabled ? (
+            <div className="category-empty"><h2>Submissions are temporarily closed</h2><p>The submission workflow will open after rate limiting, duplicate detection, and hosted authentication checks are complete.</p></div>
+          ) : categories === null || categories.length === 0 ? (
             <div className="category-empty"><h2>Submissions are not available yet</h2><p>Published categories could not be loaded. Try again when the directory API is configured.</p></div>
           ) : (
             <form className="auth-form" action="/api/submissions" method="post">
