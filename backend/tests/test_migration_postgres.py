@@ -16,7 +16,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 def make_onion(label: str) -> str:
     """Create a deterministic, checksum-valid Tor v3 address for integration tests."""
     public_key = hashlib.sha256(label.encode("utf-8")).digest()
-    version = b"\\x03"
+    version = b"\x03"
     checksum = hashlib.sha3_256(b".onion checksum" + public_key + version).digest()[:2]
     return base64.b32encode(public_key + checksum + version).decode("ascii").lower() + ".onion"
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is only set in CI")
@@ -285,7 +285,7 @@ def test_submission_function_rejects_active_and_pending_duplicates(migrated_data
             with conn.transaction():
                 conn.execute(
                     "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
-                    ("Duplicate active", "a" * 56 + ".onion", "Duplicate active listing", migrated_database["category"]),
+                    ("Duplicate active", make_onion("active-listing"), "Duplicate active listing", migrated_database["category"]),
                 )
         assert active_error.value.sqlstate == "23505"
 
@@ -293,7 +293,7 @@ def test_submission_function_rejects_active_and_pending_duplicates(migrated_data
             with conn.transaction():
                 conn.execute(
                     "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
-                    ("Duplicate pending", "z" * 56 + ".onion", "Duplicate pending address", migrated_database["category"]),
+                    ("Duplicate pending", make_onion("pending-duplicate"), "Duplicate pending address", migrated_database["category"]),
                 )
         assert pending_error.value.sqlstate == "23505"
 
