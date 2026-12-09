@@ -8,9 +8,8 @@ begin;
 create or replace function private.is_valid_tor_v3_onion_address(p_address text)
 returns boolean
 language plpgsql
-immutable
+stable
 strict
-security definer
 set search_path = ''
 as $$
 declare
@@ -18,7 +17,9 @@ declare
     v_bits text := '';
     v_value integer;
     v_decoded bytea := decode('', 'hex');
-    v_expected bytea;
+    v_checksum_input bytea;
+    v_digest bytea;
+    v_digest_schema name;
     v_index integer;
 begin
     if p_address !~* '^[a-z2-7]{56}\.onion$' then
@@ -46,17 +47,29 @@ begin
         return false;
     end if;
 
-    v_expected := substring(
-        public.digest(
-            convert_to('.onion checksum', 'UTF8')
-            || substring(v_decoded from 1 for 32)
-            || decode('03', 'hex'),
-            'sha3-256'
-        )
-        from 1 for 2
-    );
+    -- Supabase commonly installs pgcrypto in "extensions"; clean PostgreSQL
+    -- installations may place it in "public". Resolve its actual schema from
+    -- the extension catalog and quote it as an identifier (never user input).
+    select n.nspname
+      into v_digest_schema
+      from pg_catalog.pg_extension as e
+      join pg_catalog.pg_namespace as n on n.oid = e.extnamespace
+     where e.extname = 'pgcrypto';
 
-    return substring(v_decoded from 33 for 2) = v_expected;
+    if v_digest_schema is null then
+        return false;
+    end if;
+
+    v_checksum_input :=
+        convert_to('.onion checksum', 'UTF8')
+        || substring(v_decoded from 1 for 32)
+        || decode('03', 'hex');
+
+    execute pg_catalog.format('select %I.digest($1, $2)', v_digest_schema)
+       into v_digest
+       using v_checksum_input, 'sha3-256';
+
+    return substring(v_decoded from 33 for 2) = substring(v_digest from 1 for 2);
 end;
 $$;
 
