@@ -11,6 +11,7 @@ export function SiteHeader() {
         <nav className="main-nav" aria-label="Main navigation">
           <Link href="/#categories">Explore</Link>
           <Link href="/#trust">Trust guide</Link>
+          <Link href="/login">Sign in</Link>
           <Link className="nav-submit" href="/submit">Submit a resource</Link>
         </nav>
       </div>
