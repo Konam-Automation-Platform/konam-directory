@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   }
 
   const contentLength = request.headers.get("content-length");
-  if (contentLength === null || !/^\\d+$/.test(contentLength)) {
+  if (contentLength === null || !/^\d+$/.test(contentLength)) {
     return redirect(request, "invalid");
   }
   const length = Number(contentLength);
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
   const categoryId = String(form.get("category_id") ?? "").trim();
   const evidenceReference = String(form.get("evidence_reference") ?? "").trim();
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  const onionPattern = /^[a-z2-7]{56}\\.onion$/;
+  const onionPattern = /^[a-z2-7]{56}\.onion$/;
   if (
     name.length < 1 || name.length > 120 ||
     !onionPattern.test(onionAddress) ||
