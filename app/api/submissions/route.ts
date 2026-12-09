@@ -18,6 +18,7 @@ function redirect(request: NextRequest, result: string) {
 }
 
 export async function POST(request: NextRequest) {
+  if (process.env.DIRECTORY_SUBMISSIONS_ENABLED !== "true") return redirect(request, "unavailable");
   if (request.headers.get("origin") !== request.nextUrl.origin) {
     return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   }
