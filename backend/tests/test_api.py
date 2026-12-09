@@ -154,14 +154,16 @@ def test_create_submission_uses_verified_user_and_never_accepts_client_role(monk
         if request.url.path == "/auth/v1/user":
             assert request.headers["authorization"] == "Bearer valid-user-token"
             return httpx.Response(200, json={"id": USER_ID, "email": "private@example.test"})
-        assert request.url.path == "/rest/v1/submissions"
+        assert request.url.path == "/rest/v1/rpc/submit_directory_resource"
         import json
         body = json.loads(request.content)
-        assert body["submitter_id"] == USER_ID
-        assert "status" not in body
-        assert "role" not in body
+        assert body["p_name"] == "Test service"
+        assert body["p_onion_address"] == ONION
+        assert body["p_category_id"] == CATEGORY_ID
+        assert "p_submitter_id" not in body
+        assert "p_status" not in body
         assert request.headers["authorization"] == "Bearer valid-user-token"
-        return httpx.Response(201, json=[{
+        return httpx.Response(200, json=[{
             "id": SUBMISSION_ID,
             "proposed_name": "Test service",
             "proposed_onion_address": ONION,
