@@ -57,7 +57,7 @@ begin
       and s.created_at >= now() - interval '1 hour';
 
     if v_created_count >= 5 then
-        raise exception 'submission rate limit reached' using errcode = 'P4290';
+        raise exception 'submission rate limit reached' using errcode = 'PT429';
     end if;
 
     if exists (
