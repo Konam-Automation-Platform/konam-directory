@@ -5,6 +5,8 @@ import { getPublicCategories } from "@/lib/directory";
 const resultMessages: Record<string, string> = {
   success: "Your submission has been received and is pending human review. It is not publicly visible.",
   invalid: "Please check the fields and try again. The onion address must be a valid v3 address.",
+  duplicate: "This onion address is already listed or awaiting review. Please check the Directory before submitting again.",
+  "rate-limited": "You have reached the submission limit of five per hour. Please try again later.",
   unavailable: "Submission service is temporarily unavailable. Your information was not confirmed as submitted."
 };
 
