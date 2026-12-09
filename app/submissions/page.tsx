@@ -23,7 +23,7 @@ export default async function MySubmissionsPage() {
       <h1>My submissions</h1>
       <p className="category-description">Only submissions associated with your signed-in account are requested. Pending submissions are private and are not public listings.</p>
       {submissions === null ? (
-        <p className="data-notice" role="status">Your submissions could not be loaded. The authentication or directory API may not yet be configured.</p>
+        <><p className="data-notice" role="status">Your submissions could not be loaded. Your session may have expired or the directory API may not yet be configured.</p><form action="/api/auth/refresh" method="post"><button className="button button-secondary" type="submit">Refresh session</button></form></>
       ) : submissions.length === 0 ? (
         <div className="category-empty"><h2>No submissions yet</h2><p>When you submit a resource, its review status will appear here.</p><Link className="text-link" href="/submit">Suggest a resource</Link></div>
       ) : (
