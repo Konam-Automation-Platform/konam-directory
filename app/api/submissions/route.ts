@@ -22,8 +22,11 @@ export async function POST(request: NextRequest) {
   if (request.headers.get("origin") !== request.nextUrl.origin) {
     return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   }
-  const length = Number(request.headers.get("content-length") || "0");
-  if (length > 16_384) return redirect(request, "invalid");
+  const contentLength = request.headers.get("content-length");
+  const length = contentLength === null ? Number.NaN : Number(contentLength);
+  if (!Number.isSafeInteger(length) || length < 1 || length > 16_384) {
+    return redirect(request, "invalid");
+  }
 
   const session = await readSession();
   if (!session) return NextResponse.redirect(new URL("/login?error=session", request.url), 303);
