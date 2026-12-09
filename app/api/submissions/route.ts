@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readSession } from "@/lib/auth-session";
 
+const MAX_BODY_BYTES = 16_384;
+
 function apiBase(): string | null {
   const value = process.env.DIRECTORY_API_URL?.trim().replace(/\/+$/, "");
   if (!value) return null;
@@ -17,14 +19,50 @@ function redirect(request: NextRequest, result: string) {
   return NextResponse.redirect(new URL(`/submit?result=${result}`, request.url), 303);
 }
 
+async function readBoundedBody(request: NextRequest): Promise<Uint8Array | null> {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 export async function POST(request: NextRequest) {
   if (process.env.DIRECTORY_SUBMISSIONS_ENABLED !== "true") return redirect(request, "unavailable");
   if (request.headers.get("origin") !== request.nextUrl.origin) {
     return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   }
+
   const contentLength = request.headers.get("content-length");
-  const length = contentLength === null ? Number.NaN : Number(contentLength);
-  if (!Number.isSafeInteger(length) || length < 1 || length > 16_384) {
+  if (contentLength === null || !/^\\d+$/.test(contentLength)) {
+    return redirect(request, "invalid");
+  }
+  const length = Number(contentLength);
+  if (!Number.isSafeInteger(length) || length < 1 || length > MAX_BODY_BYTES) {
     return redirect(request, "invalid");
   }
 
@@ -33,9 +71,17 @@ export async function POST(request: NextRequest) {
   const base = apiBase();
   if (!base) return redirect(request, "unavailable");
 
+  const body = await readBoundedBody(request);
+  if (!body || body.byteLength !== length) return redirect(request, "invalid");
+
   let form: FormData;
   try {
-    form = await request.formData();
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body
+    });
+    form = await boundedRequest.formData();
   } catch {
     return redirect(request, "invalid");
   }
@@ -46,7 +92,7 @@ export async function POST(request: NextRequest) {
   const categoryId = String(form.get("category_id") ?? "").trim();
   const evidenceReference = String(form.get("evidence_reference") ?? "").trim();
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  const onionPattern = /^[a-z2-7]{56}\.onion$/;
+  const onionPattern = /^[a-z2-7]{56}\\.onion$/;
   if (
     name.length < 1 || name.length > 120 ||
     !onionPattern.test(onionAddress) ||
