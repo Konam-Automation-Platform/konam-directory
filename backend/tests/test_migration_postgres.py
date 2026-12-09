@@ -232,3 +232,42 @@ def test_moderator_can_reject_with_audited_reason(migrated_database):
             "select count(*) from public.listings where onion_address = %s",
             ("d" * 56 + ".onion",),
         ).fetchone()[0] == 0
+
+
+def test_submission_function_rejects_active_and_pending_duplicates(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.Error) as active_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Duplicate active", "a" * 56 + ".onion", "Duplicate active listing", migrated_database["category"]),
+                )
+        assert active_error.value.sqlstate == "23505"
+
+        with pytest.raises(psycopg.Error) as pending_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Duplicate pending", "d" * 56 + ".onion", "Duplicate pending address", migrated_database["category"]),
+                )
+        assert pending_error.value.sqlstate == "23505"
+
+
+def test_submission_function_enforces_five_per_hour_quota(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        for index, letter in enumerate(("e", "f", "g", "h")):
+            conn.execute(
+                "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                (f"Rate test {index}", letter * 56 + ".onion", "Rate limit integration test", migrated_database["category"]),
+            )
+        with pytest.raises(psycopg.Error) as rate_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Rate test overflow", "i" * 56 + ".onion", "Must be rate limited", migrated_database["category"]),
+                )
+        assert rate_error.value.sqlstate == "P4290"
