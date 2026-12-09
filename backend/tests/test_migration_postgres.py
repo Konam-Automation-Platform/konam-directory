@@ -270,4 +270,4 @@ def test_submission_function_enforces_five_per_hour_quota(migrated_database):
                     "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
                     ("Rate test overflow", "i" * 56 + ".onion", "Must be rate limited", migrated_database["category"]),
                 )
-        assert rate_error.value.sqlstate == "P4290"
+        assert rate_error.value.sqlstate == "PT429"
