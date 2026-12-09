@@ -21,7 +21,7 @@ declare
     v_expected bytea;
     v_index integer;
 begin
-    if p_address !~* '^[a-z2-7]{56}\.onion then
+    if p_address !~* '^[a-z2-7]{56}\.onion$' then
         return false;
     end if;
 
