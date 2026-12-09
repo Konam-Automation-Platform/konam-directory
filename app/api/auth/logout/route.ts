@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { clearSession, readSession } from "@/lib/auth-session";
 
 export async function POST(request: NextRequest) {
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
+    return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  }
   const session = await readSession();
   const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
