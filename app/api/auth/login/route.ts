@@ -15,6 +15,9 @@ function authConfig(): { url: string; anonKey: string } | null {
 }
 
 export async function POST(request: NextRequest) {
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
+    return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  }
   const config = authConfig();
   if (!config) {
     return NextResponse.redirect(new URL("/login?error=unavailable", request.url), 303);
