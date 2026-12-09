@@ -76,10 +76,14 @@ export async function POST(request: NextRequest) {
 
   let form: FormData;
   try {
+    const boundedBody = body.buffer.slice(
+      body.byteOffset,
+      body.byteOffset + body.byteLength
+    ) as ArrayBuffer;
     const boundedRequest = new Request(request.url, {
       method: "POST",
       headers: request.headers,
-      body
+      body: boundedBody
     });
     form = await boundedRequest.formData();
   } catch {
