@@ -4,7 +4,8 @@ const errors: Record<string, string> = {
   unavailable: "Sign-in is temporarily unavailable. Please try again later.",
   invalid: "Enter a valid email address and password.",
   credentials: "The email or password could not be verified.",
-  confirmation: "Your account may require email confirmation before sign-in."
+  confirmation: "Your account may require email confirmation before sign-in.",
+  session: "Your session expired or could not be refreshed. Please sign in again."
 };
 
 export default async function LoginPage({
