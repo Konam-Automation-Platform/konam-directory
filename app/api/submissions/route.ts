@@ -72,6 +72,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.redirect(new URL("/login?error=session", request.url), 303);
     }
     if (response.status === 201) return redirect(request, "success");
+    if (response.status === 409) return redirect(request, "duplicate");
+    if (response.status === 429) return redirect(request, "rate-limited");
     if (response.status === 422) return redirect(request, "invalid");
     return redirect(request, "unavailable");
   } catch {
