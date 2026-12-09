@@ -18,7 +18,7 @@ function isOwnSubmission(value: unknown): value is OwnSubmission {
   return (
     typeof item.id === "string" && uuidPattern.test(item.id) &&
     typeof item.proposed_name === "string" && item.proposed_name.length >= 1 && item.proposed_name.length <= 120 &&
-    typeof item.proposed_onion_address === "string" && /^[a-z2-7]{56}\\.onion$/i.test(item.proposed_onion_address) &&
+    typeof item.proposed_onion_address === "string" && /^[a-z2-7]{56}\.onion$/i.test(item.proposed_onion_address) &&
     typeof item.proposed_description === "string" && item.proposed_description.length >= 1 && item.proposed_description.length <= 2000 &&
     typeof item.category_id === "string" && uuidPattern.test(item.category_id) &&
     typeof item.status === "string" && ["PENDING_REVIEW", "APPROVED", "REJECTED"].includes(item.status) &&
@@ -27,12 +27,12 @@ function isOwnSubmission(value: unknown): value is OwnSubmission {
 }
 
 function apiBase(): string | null {
-  const value = process.env.DIRECTORY_API_URL?.trim().replace(/\\/+$/, "");
+  const value = process.env.DIRECTORY_API_URL?.trim().replace(/\/+$/, "");
   if (!value) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
-    return url.toString().replace(/\\/+$/, "");
+    return url.toString().replace(/\/+$/, "");
   } catch {
     return null;
   }
