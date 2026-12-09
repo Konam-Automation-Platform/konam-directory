@@ -38,7 +38,7 @@ def migrated_database():
         conn.execute("grant execute on function auth.uid() to anon, authenticated")
 
         migration_dir = os.path.join(os.path.dirname(__file__), "..", "migrations")
-        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql"):
+        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql", "0003_submission_abuse_controls.sql"):
             with open(os.path.join(migration_dir, filename), encoding="utf-8") as sql_file:
                 conn.execute(sql_file.read())
 
