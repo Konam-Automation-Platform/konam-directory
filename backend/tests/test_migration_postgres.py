@@ -244,6 +244,14 @@ def test_moderator_can_reject_with_audited_reason(migrated_database):
 
 def test_submission_function_rejects_active_and_pending_duplicates(migrated_database):
     with psycopg.connect(DATABASE_URL) as conn:
+        # Seed a fresh pending address because earlier moderation tests approve/reject
+        # the other fixture submissions in this shared module-scoped database.
+        conn.execute(
+            """insert into public.submissions
+               (submitter_id, proposed_name, proposed_onion_address, proposed_description, category_id)
+               values (%s, 'Pending duplicate fixture', %s, 'Still pending', %s)""",
+            (migrated_database["user_b"], "z" * 56 + ".onion", migrated_database["category"]),
+        )
         conn.execute("set role authenticated")
         conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
         with pytest.raises(psycopg.Error) as active_error:
@@ -258,7 +266,7 @@ def test_submission_function_rejects_active_and_pending_duplicates(migrated_data
             with conn.transaction():
                 conn.execute(
                     "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
-                    ("Duplicate pending", "d" * 56 + ".onion", "Duplicate pending address", migrated_database["category"]),
+                    ("Duplicate pending", "z" * 56 + ".onion", "Duplicate pending address", migrated_database["category"]),
                 )
         assert pending_error.value.sqlstate == "23505"
 
