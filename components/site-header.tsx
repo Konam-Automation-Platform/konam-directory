@@ -12,6 +12,7 @@ export function SiteHeader() {
           <Link href="/#categories">Explore</Link>
           <Link href="/#trust">Trust guide</Link>
           <Link href="/login">Sign in</Link>
+          <Link href="/submissions">My submissions</Link>
           <Link className="nav-submit" href="/submit">Submit a resource</Link>
         </nav>
       </div>
