@@ -55,25 +55,30 @@ async def create_submission(
 ) -> SubmissionRecord:
     """Create a pending submission as the authenticated user, never as a client-selected identity."""
     token = bearer_token(authorization)
-    body = {
-        "submitter_id": str(user.id),
-        "proposed_name": payload.name,
-        "proposed_onion_address": payload.onion_address,
-        "proposed_description": payload.description,
-        "category_id": str(payload.category_id),
-        "evidence_reference": payload.evidence_reference,
-    }
     try:
         response = await client.post(
-            f"{settings.url}/rest/v1/submissions",
-            params={"select": "id,proposed_name,proposed_onion_address,proposed_description,category_id,status,created_at"},
-            headers={**user_headers(settings, token), "Prefer": "return=representation"},
-            json=body,
+            f"{settings.url}/rest/v1/rpc/submit_directory_resource",
+            headers=user_headers(settings, token),
+            json={
+                "p_name": payload.name,
+                "p_onion_address": payload.onion_address,
+                "p_description": payload.description,
+                "p_category_id": str(payload.category_id),
+                "p_evidence_reference": payload.evidence_reference,
+            },
         )
     except httpx.HTTPError:
         raise HTTPException(status_code=503, detail="Submission service unavailable") from None
-    if response.status_code not in (200, 201):
-        if response.status_code in (400, 404, 409, 422):
+    if response.status_code != 200:
+        if response.status_code == 401:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        if response.status_code == 403:
+            raise HTTPException(status_code=403, detail="Submission access denied")
+        if response.status_code == 409:
+            raise HTTPException(status_code=409, detail="This onion address is already listed or awaiting review")
+        if response.status_code == 429:
+            raise HTTPException(status_code=429, detail="Submission limit reached; try again later")
+        if response.status_code in (400, 404, 422):
             raise HTTPException(status_code=422, detail="Submission could not be accepted")
         raise HTTPException(status_code=503, detail="Submission service unavailable")
     try:
