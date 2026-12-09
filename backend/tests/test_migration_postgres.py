@@ -19,6 +19,8 @@ def make_onion(label: str) -> str:
     version = b"\x03"
     checksum = hashlib.sha3_256(b".onion checksum" + public_key + version).digest()[:2]
     return base64.b32encode(public_key + checksum + version).decode("ascii").lower() + ".onion"
+
+
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is only set in CI")
 
 
@@ -35,6 +37,9 @@ def migrated_database():
                 end if;
             end $$;
         """)
+        # Match the common Supabase layout: pgcrypto is installed in extensions.
+        conn.execute("create schema extensions")
+        conn.execute("create extension if not exists pgcrypto with schema extensions")
         conn.execute("create schema auth")
         conn.execute("create table auth.users (id uuid primary key, raw_user_meta_data jsonb not null default '{}'::jsonb)")
         conn.execute("""
@@ -250,7 +255,6 @@ def test_moderator_can_reject_with_audited_reason(migrated_database):
             "select count(*) from public.listings where onion_address = %s",
             (make_onion("submission-b"),),
         ).fetchone()[0] == 0
-
 
 
 def test_submission_function_rejects_invalid_v3_checksum(migrated_database):
