@@ -89,6 +89,8 @@ $$;
 
 -- Submission creation now goes through the quota/duplicate-aware function.
 revoke insert on public.submissions from authenticated;
+revoke insert (submitter_id, proposed_name, proposed_onion_address, proposed_description, category_id, evidence_reference)
+    on public.submissions from authenticated;
 revoke all on function public.submit_directory_resource(text, text, text, uuid, text)
     from public, anon;
 grant execute on function public.submit_directory_resource(text, text, text, uuid, text)
