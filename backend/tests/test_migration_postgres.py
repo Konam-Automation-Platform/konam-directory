@@ -120,6 +120,14 @@ def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction():
                 conn.execute(
+                    """insert into public.submissions
+                       (submitter_id, proposed_name, proposed_onion_address, proposed_description, category_id)
+                       values (%s, 'Direct write', %s, 'Must use protected RPC', %s)""",
+                    (migrated_database["user_a"], "j" * 56 + ".onion", migrated_database["category"]),
+                )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction():
+                conn.execute(
                     "update public.profiles set role = 'administrator' where id = %s",
                     (migrated_database["user_a"],),
                 )
