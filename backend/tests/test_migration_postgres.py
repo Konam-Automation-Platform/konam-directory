@@ -59,6 +59,7 @@ def migrated_database():
 
         user_a, user_b, moderator = uuid4(), uuid4(), uuid4()
         category = uuid4()
+        inactive_category = uuid4()
         conn.execute(
             "insert into auth.users (id, raw_user_meta_data) values (%s, %s), (%s, %s), (%s, %s)",
             (user_a, '{"display_name":"Submitter A","role":"administrator"}',
@@ -70,6 +71,11 @@ def migrated_database():
             """insert into public.categories (id, slug, name, description)
                values (%s, 'privacy-tools', 'Privacy Tools', 'Public category')""",
             (category,),
+        )
+        conn.execute(
+            """insert into public.categories (id, slug, name, description, is_active)
+               values (%s, 'inactive-category', 'Inactive Category', 'Not available for submissions', false)""",
+            (inactive_category,),
         )
         active_id = uuid4()
         conn.execute(
@@ -95,7 +101,7 @@ def migrated_database():
         "user_a": user_a, "user_b": user_b, "moderator": moderator,
         "active_id": active_id, "submission_a": submission_a,
         "submission_b": submission_b, "duplicate_submission": duplicate_submission,
-        "category": category,
+        "category": category, "inactive_category": inactive_category,
     }
 
 
@@ -269,6 +275,19 @@ def test_submission_function_rejects_invalid_v3_checksum(migrated_database):
                 conn.execute(
                     "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
                     ("Invalid checksum", invalid_address, "Must be rejected by database checksum validation", migrated_database["category"]),
+                )
+        assert error.value.sqlstate == "22023"
+
+
+def test_submission_function_rejects_inactive_category(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.Error) as error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Inactive category", make_onion("inactive-category"), "Must reject inactive category", migrated_database["inactive_category"]),
                 )
         assert error.value.sqlstate == "22023"
 
