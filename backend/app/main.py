@@ -1,4 +1,5 @@
 import httpx
+import os
 from typing import Annotated
 from uuid import UUID
 
@@ -34,6 +35,13 @@ app = FastAPI(
 app.include_router(public_router)
 
 
+def require_submission_workspace_enabled() -> None:
+    """Keep all private submission and moderation routes closed by default."""
+    enabled = os.getenv("DIRECTORY_SUBMISSIONS_ENABLED", "false").strip().lower()
+    if enabled not in {"1", "true", "yes", "on"}:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 @app.get("/api/v1/health", tags=["health"])
 def health() -> dict[str, str]:
     """Return a minimal health response without infrastructure details."""
@@ -45,6 +53,7 @@ def health() -> dict[str, str]:
     response_model=SubmissionRecord,
     status_code=status.HTTP_201_CREATED,
     tags=["submissions"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def create_submission(
     payload: SubmissionCreate,
@@ -94,6 +103,7 @@ async def create_submission(
     "/api/v1/submissions/mine",
     response_model=list[SubmissionRecord],
     tags=["submissions"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def list_my_submissions(
     authorization: Annotated[str | None, Header()] = None,
@@ -131,6 +141,7 @@ async def list_my_submissions(
     "/api/v1/moderation/submissions",
     response_model=list[ModeratorSubmission],
     tags=["moderation"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def list_pending_submissions(
     authorization: Annotated[str | None, Header()] = None,
@@ -168,6 +179,7 @@ async def list_pending_submissions(
     "/api/v1/moderation/submissions/{submission_id}/decision",
     response_model=ModerationDecisionRecord,
     tags=["moderation"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def decide_submission(
     submission_id: UUID,
