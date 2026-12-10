@@ -112,6 +112,10 @@ begin
        or not private.is_valid_tor_v3_onion_address(p_onion_address)
        or p_description is null or char_length(btrim(p_description)) not between 1 and 2000
        or p_category_id is null
+       or not exists (
+           select 1 from public.categories as c
+           where c.id = p_category_id and c.is_active = true
+       )
        or (p_evidence_reference is not null and char_length(p_evidence_reference) > 500) then
         raise exception 'invalid submission fields' using errcode = '22023';
     end if;
