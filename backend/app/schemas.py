@@ -69,7 +69,7 @@ class PublicListing(BaseModel):
     @property
     def availability_explanation(self) -> str:
         return {
-            AvailabilityStatus.unknown: "Availability has not been checked.",
+            AvailabilityStatus.unknown: "Availability has not been checked; this says nothing about safety or authenticity.",
             AvailabilityStatus.available: "A check observed a response at the time shown; this does not establish safety or authenticity.",
             AvailabilityStatus.unavailable: "A check did not observe a response at the time shown; this may be temporary.",
             AvailabilityStatus.check_failed: "The check could not complete; no conclusion about the service can be drawn.",
