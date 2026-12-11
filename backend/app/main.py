@@ -429,6 +429,8 @@ async def submit_risk_report(
     if response.status_code != 200:
         if response.status_code == 404:
             raise HTTPException(status_code=404, detail="Active listing not found")
+        if response.status_code == 429:
+            raise HTTPException(status_code=429, detail="Report limit reached; try again later")
         if response.status_code in (400, 422):
             raise HTTPException(status_code=422, detail="Report could not be accepted")
         raise HTTPException(status_code=503, detail="Report service unavailable")
