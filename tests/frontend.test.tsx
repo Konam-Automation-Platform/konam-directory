@@ -40,3 +40,25 @@ test("listing cards do not auto-link or embed the onion destination", () => {
   assert.doesNotMatch(html, /https?:\/\/[^\s"'<>]+\.onion/i);
   assert.match(html, /View listing/);
 });
+
+import { hasValidRequestOrigin } from "../lib/request-origin";
+import type { NextRequest } from "next/server";
+
+test("auth request origin accepts only the configured public HTTPS origin", () => {
+  const previous = process.env.DIRECTORY_APP_ORIGIN;
+  process.env.DIRECTORY_APP_ORIGIN = "https://konam-directory-auth-test-web.onrender.com";
+  const request = (origin: string | null) => ({
+    headers: new Headers(origin ? { origin } : {})
+  }) as NextRequest;
+
+  try {
+    assert.equal(hasValidRequestOrigin(request("https://konam-directory-auth-test-web.onrender.com")), true);
+    assert.equal(hasValidRequestOrigin(request("https://attacker.example")), false);
+    assert.equal(hasValidRequestOrigin(request(null)), false);
+    process.env.DIRECTORY_APP_ORIGIN = "http://konam-directory-auth-test-web.onrender.com";
+    assert.equal(hasValidRequestOrigin(request("https://konam-directory-auth-test-web.onrender.com")), false);
+  } finally {
+    if (previous === undefined) delete process.env.DIRECTORY_APP_ORIGIN;
+    else process.env.DIRECTORY_APP_ORIGIN = previous;
+  }
+});
