@@ -62,3 +62,26 @@ test("auth request origin accepts only the configured public HTTPS origin", () =
     else process.env.DIRECTORY_APP_ORIGIN = previous;
   }
 });
+
+import { publicAppUrl } from "../lib/public-origin";
+
+test("auth redirects use the configured public origin, never the proxy request host", () => {
+  const previous = process.env.DIRECTORY_APP_ORIGIN;
+  process.env.DIRECTORY_APP_ORIGIN = "https://konam-directory-auth-test-web.onrender.com";
+  try {
+    assert.equal(
+      publicAppUrl("/submit")?.toString(),
+      "https://konam-directory-auth-test-web.onrender.com/submit"
+    );
+    assert.equal(
+      publicAppUrl("/login?error=credentials")?.toString(),
+      "https://konam-directory-auth-test-web.onrender.com/login?error=credentials"
+    );
+    assert.equal(publicAppUrl("//attacker.example/path"), null);
+    process.env.DIRECTORY_APP_ORIGIN = "http://localhost:10000";
+    assert.equal(publicAppUrl("/submit"), null);
+  } finally {
+    if (previous === undefined) delete process.env.DIRECTORY_APP_ORIGIN;
+    else process.env.DIRECTORY_APP_ORIGIN = previous;
+  }
+});
