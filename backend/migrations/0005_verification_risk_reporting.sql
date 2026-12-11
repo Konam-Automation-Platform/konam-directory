@@ -85,7 +85,9 @@ returns table (
     outcome public.authenticity_status,
     reviewer_id uuid,
     reviewed_at timestamptz,
-    next_review_at timestamptz
+    next_review_at timestamptz,
+    evidence_summary text,
+    evidence_reference text
 )
 language plpgsql
 security definer
@@ -131,7 +133,8 @@ begin
          'Evidence-based authenticity review recorded',
          jsonb_build_object('verification_record_id', v_record.id, 'outcome', p_outcome::text));
     return query select v_record.id, v_record.listing_id, v_record.outcome,
-                        v_record.reviewer_id, v_record.reviewed_at, v_record.next_review_at;
+                        v_record.reviewer_id, v_record.reviewed_at, v_record.next_review_at,
+                        v_record.evidence_summary, v_record.evidence_reference;
 end;
 $$;
 
@@ -140,7 +143,7 @@ create or replace function public.record_availability_check(
     p_outcome public.availability_status,
     p_observation text default null
 )
-returns table (id uuid, listing_id uuid, outcome public.availability_status, checked_at timestamptz)
+returns table (id uuid, listing_id uuid, outcome public.availability_status, checked_at timestamptz, observation text)
 language plpgsql
 security definer
 set search_path = ''
@@ -178,7 +181,7 @@ begin
         (v_actor, 'listing', p_listing_id, 'AVAILABILITY_' || p_outcome::text,
          'Availability observation recorded separately from authenticity',
          jsonb_build_object('availability_check_id', v_check.id, 'outcome', p_outcome::text));
-    return query select v_check.id, v_check.listing_id, v_check.outcome, v_check.checked_at;
+    return query select v_check.id, v_check.listing_id, v_check.outcome, v_check.checked_at, v_check.observation;
 end;
 $$;
 
