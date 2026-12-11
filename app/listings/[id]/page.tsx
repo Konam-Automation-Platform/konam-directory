@@ -44,6 +44,8 @@ export default async function ListingDetailPage({ params, searchParams }: { para
         <p className="detail-warning">Reports are private allegations for moderator review. A report is not displayed publicly as a confirmed fact.</p>
         {query.report === "received" && <p className="form-help" role="status">Your report was received for private review.</p>}
         {query.report === "unavailable" && <p className="form-error" role="status">The reporting service is unavailable. Your report was not confirmed as submitted.</p>}
+        {query.report === "invalid" && <p className="form-error" role="status">Check the concern type and provide at least 20 characters of detail.</p>}
+        {query.report === "rate-limited" && <p className="form-error" role="status">You have reached the reporting limit. Please try again later.</p>}
         {!session ? (
           <p><Link className="text-link" href="/login">Sign in to report a concern</Link></p>
         ) : !reportingEnabled ? (
