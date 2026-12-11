@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     return redirect("/reset-password?error=invalid");
   }
 
-  const url = process.env.SUPABASE_URL?.trim().replace(/\\/+$/, "");
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) return redirect("/reset-password?error=unavailable");
 
