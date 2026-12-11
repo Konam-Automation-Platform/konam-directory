@@ -158,6 +158,8 @@ a:focus-visible { outline: 3px solid #c27c32; outline-offset: 4px; border-radius
 .detail-status > div:last-child { border-bottom: 0; }
 .detail-status dt { color: var(--muted); }
 .detail-status dd { margin: 0; font-weight: 650; }
+.detail-status p { grid-column: 2; margin: -8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.detail-panel .auth-form { max-width: 100%; }
 .onion-address { overflow-wrap: anywhere; padding: 13px; background: #f3f6f1; font: 12px var(--mono); }
 .detail-warning { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .search-page-form { max-width: 100%; margin: 28px 0; }
