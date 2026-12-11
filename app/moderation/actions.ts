@@ -57,12 +57,13 @@ export async function recordVerification(formData: FormData) {
   const evidenceSummary = String(formData.get("evidence_summary") ?? "").trim();
   const evidenceReference = String(formData.get("evidence_reference") ?? "").trim();
   const nextReviewAt = String(formData.get("next_review_at") ?? "");
-  if (!uuidPattern.test(listingId) || !["VERIFIED", "UNVERIFIED", "DISPUTED"].includes(outcome) || evidenceSummary.length < 10 || evidenceSummary.length > 4000 || evidenceReference.length > 1000) finish("invalid");
+  const nextReviewDate = nextReviewAt ? new Date(nextReviewAt) : null;
+  if (!uuidPattern.test(listingId) || !["VERIFIED", "UNVERIFIED", "DISPUTED"].includes(outcome) || evidenceSummary.length < 10 || evidenceSummary.length > 4000 || evidenceReference.length > 1000 || (nextReviewDate && Number.isNaN(nextReviewDate.getTime()))) finish("invalid");
   const result = await send(`/moderation/listings/${listingId}/verification`, {
     outcome,
     evidence_summary: evidenceSummary,
     evidence_reference: evidenceReference || null,
-    next_review_at: nextReviewAt ? new Date(nextReviewAt).toISOString() : null
+    next_review_at: nextReviewDate ? nextReviewDate.toISOString() : null
   });
   finish(result === "ok" ? "updated" : result);
 }
