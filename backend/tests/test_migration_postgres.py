@@ -426,3 +426,22 @@ def test_risk_report_is_private_and_moderator_triage_is_audited(migrated_databas
         assert report == (migrated_database["user_a"], "ESCALATED", "HIGH", "Conflicting identity evidence requires senior review")
         assert listing_risk == "UNDER_INVESTIGATION"
         assert audit == "RISK_REPORT_ESCALATED"
+
+
+
+def test_risk_report_submission_is_rate_limited_per_account(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_b"]),))
+        for index in range(5):
+            conn.execute(
+                "select * from public.submit_risk_report(%s, 'other-concern', %s)",
+                (migrated_database["active_id"], f"Report detail number {index} with enough explanatory text."),
+            )
+        with pytest.raises(psycopg.Error) as error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_risk_report(%s, 'other-concern', 'A sixth report must be rate limited.')",
+                    (migrated_database["active_id"],),
+                )
+        assert error.value.sqlstate == "PT429"
