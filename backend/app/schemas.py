@@ -206,6 +206,8 @@ class VerificationRecord(BaseModel):
     reviewer_id: UUID
     reviewed_at: datetime
     next_review_at: datetime | None = None
+    evidence_summary: str
+    evidence_reference: str | None = None
 
 
 class AvailabilityCheckCreate(BaseModel):
@@ -222,6 +224,7 @@ class AvailabilityCheckRecord(BaseModel):
     listing_id: UUID
     outcome: AvailabilityStatus
     checked_at: datetime
+    observation: str | None = None
 
 
 class RiskReportCreate(BaseModel):
