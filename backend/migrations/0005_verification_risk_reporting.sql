@@ -200,7 +200,22 @@ begin
     if v_actor is null then
         raise exception 'authentication required' using errcode = '28000';
     end if;
-    if p_reason_code is null or p_reason_code !~ '^[a-z][a-z0-9_-]{1,39} (select 1 from public.listings l where l.id = p_listing_id and l.publication_status = 'ACTIVE') then
+    if p_reason_code is null or p_reason_code !~ '^[a-z][a-z0-9_-]{1,39}$'
+       or p_description is null or char_length(btrim(p_description)) not between 20 and 4000 then
+        raise exception 'valid report reason and description are required' using errcode = '22023';
+    end if;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_actor::text, 0));
+    select count(*) into v_recent_count
+      from public.risk_reports r
+     where r.reporter_id = v_actor
+       and r.created_at >= now() - interval '1 hour';
+    if v_recent_count >= 5 then
+        raise exception 'risk report rate limit exceeded' using errcode = 'PT429';
+    end if;
+    if not exists (
+        select 1 from public.listings l
+         where l.id = p_listing_id and l.publication_status = 'ACTIVE'
+    ) then
         raise exception 'active listing not found' using errcode = 'P0002';
     end if;
     insert into public.risk_reports (listing_id, reporter_id, reason_code, description)
