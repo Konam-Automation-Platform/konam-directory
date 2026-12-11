@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from .onion import is_valid_v3_onion_address
 
@@ -55,6 +55,35 @@ class PublicListing(BaseModel):
     risk_status: RiskStatus
     reviewed_at: datetime | None = None
     last_checked_at: datetime | None = None
+
+    @computed_field
+    @property
+    def authenticity_explanation(self) -> str:
+        return {
+            PublicStatus.authenticity: "Available evidence supports the listed identity. This is not a safety guarantee.",
+            PublicStatus.authenticity_unverified: "The listed identity has not been independently established.",
+            PublicStatus.authenticity_disputed: "Conflicting evidence or an identity concern is under review.",
+        }[self.authenticity_status]
+
+    @computed_field
+    @property
+    def availability_explanation(self) -> str:
+        return {
+            AvailabilityStatus.unknown: "Availability has not been checked.",
+            AvailabilityStatus.available: "A check observed a response at the time shown; this does not establish safety or authenticity.",
+            AvailabilityStatus.unavailable: "A check did not observe a response at the time shown; this may be temporary.",
+            AvailabilityStatus.check_failed: "The check could not complete; no conclusion about the service can be drawn.",
+        }[self.availability_status]
+
+    @computed_field
+    @property
+    def risk_explanation(self) -> str:
+        return {
+            RiskStatus.no_known_concerns: "No concerns are currently reflected in the directory's reviewed risk status. This does not mean risk-free.",
+            RiskStatus.caution: "A moderator has marked this listing for caution; review the available context carefully.",
+            RiskStatus.high_risk: "A moderator has marked this listing as high risk.",
+            RiskStatus.under_investigation: "A risk concern is under moderator investigation; allegations are not confirmed facts.",
+        }[self.risk_status]
 
     @field_validator("onion_address")
     @classmethod
