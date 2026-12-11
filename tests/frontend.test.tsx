@@ -16,7 +16,10 @@ const listing: DirectoryListing = {
   availability_status: "UNKNOWN",
   risk_status: "NO_KNOWN_CONCERNS_REPORTED",
   reviewed_at: null,
-  last_checked_at: null
+  last_checked_at: null,
+  authenticity_explanation: "The listed identity has not been independently established.",
+  availability_explanation: "Availability has not been checked; this says nothing about safety or authenticity.",
+  risk_explanation: "No concerns are currently reflected in the directory's reviewed risk status. This does not mean risk-free."
 };
 
 test("site header exposes a named navigation landmark and home link", () => {
