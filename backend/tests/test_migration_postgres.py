@@ -383,7 +383,7 @@ def test_availability_observation_is_separate_from_authenticity(migrated_databas
             (migrated_database["active_id"],),
         ).fetchone()[0]
         assert listing[0] == "UNAVAILABLE"
-        assert listing[1] == "UNVERIFIED"
+        assert listing[1] == "VERIFIED"
         assert listing[2] is not None
         assert history_count == 1
 
