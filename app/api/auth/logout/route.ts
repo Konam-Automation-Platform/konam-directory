@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearSession, readSession } from "@/lib/auth-session";
 import { hasValidRequestOrigin } from "@/lib/request-origin";
+import { publicAppUrl } from "@/lib/public-origin";
+
+function redirect(path: string): NextResponse {
+  const destination = publicAppUrl(path);
+  if (!destination) {
+    return NextResponse.json({ error: "Application origin is not configured" }, { status: 503 });
+  }
+  return NextResponse.redirect(destination, 303);
+}
 
 export async function POST(request: NextRequest) {
   if (!hasValidRequestOrigin(request)) {
@@ -31,5 +40,5 @@ export async function POST(request: NextRequest) {
   }
 
   await clearSession();
-  return NextResponse.redirect(new URL("/", request.url), 303);
+  return redirect("/");
 }
