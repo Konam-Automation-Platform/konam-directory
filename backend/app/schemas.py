@@ -150,3 +150,118 @@ class ModerationDecisionRecord(BaseModel):
     status: ModerationDecision
     moderator_reason: str
     decided_at: datetime
+
+
+class VerificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: PublicStatus
+    evidence_summary: str = Field(min_length=10, max_length=4000)
+    evidence_reference: str | None = Field(default=None, max_length=1000)
+    next_review_at: datetime | None = None
+
+    @field_validator("evidence_summary")
+    @classmethod
+    def validate_evidence_summary(cls, value: str) -> str:
+        if len(value.strip()) < 10:
+            raise ValueError("A meaningful evidence summary is required")
+        return value.strip()
+
+
+class VerificationRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    listing_id: UUID
+    outcome: PublicStatus
+    reviewer_id: UUID
+    reviewed_at: datetime
+    next_review_at: datetime | None = None
+
+
+class AvailabilityCheckCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: AvailabilityStatus
+    observation: str | None = Field(default=None, max_length=1000)
+
+
+class AvailabilityCheckRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    listing_id: UUID
+    outcome: AvailabilityStatus
+    checked_at: datetime
+
+
+class RiskReportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,39}$")
+    description: str = Field(min_length=20, max_length=4000)
+
+    @field_validator("description")
+    @classmethod
+    def validate_report_description(cls, value: str) -> str:
+        if len(value.strip()) < 20:
+            raise ValueError("Please provide at least 20 characters of report detail")
+        return value.strip()
+
+
+class RiskReportStatus(StrEnum):
+    new = "NEW"
+    triaged = "TRIAGED"
+    escalated = "ESCALATED"
+    resolved = "RESOLVED"
+    dismissed = "DISMISSED"
+
+
+class RiskReportSeverity(StrEnum):
+    low = "LOW"
+    medium = "MEDIUM"
+    high = "HIGH"
+    critical = "CRITICAL"
+
+
+class RiskReportTriageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: RiskReportStatus
+    severity: RiskReportSeverity
+    listing_risk_status: RiskStatus
+    internal_note: str | None = Field(default=None, max_length=4000)
+
+
+class RiskReportReceipt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    status: RiskReportStatus
+    created_at: datetime
+
+
+class ModeratorRiskReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    listing_id: UUID
+    reporter_id: UUID
+    reason_code: str
+    description: str
+    status: RiskReportStatus
+    severity: RiskReportSeverity
+    assigned_to: UUID | None = None
+    internal_note: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None = None
+
+
+class RiskReportTriageRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    status: RiskReportStatus
+    severity: RiskReportSeverity
+    updated_at: datetime
