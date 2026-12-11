@@ -481,6 +481,8 @@ def test_moderator_verification_endpoint_records_evidence_and_reviewer(monkeypat
             "reviewer_id": USER_ID,
             "reviewed_at": "2026-12-11T00:00:00Z",
             "next_review_at": None,
+            "evidence_summary": "Conflicting official references need investigation.",
+            "evidence_reference": None,
         }])
 
     configure(monkeypatch, handler)
@@ -555,6 +557,7 @@ def test_moderator_availability_endpoint_does_not_accept_authenticity_fields(mon
             "listing_id": SUBMISSION_ID,
             "outcome": "CHECK_FAILED",
             "checked_at": "2026-12-11T00:00:00Z",
+            "observation": "Manual check could not complete.",
         }])
 
     configure(monkeypatch, handler)
