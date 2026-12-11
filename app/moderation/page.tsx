@@ -144,7 +144,7 @@ export default async function ModerationPage({
               <label htmlFor="availability-listing">Listing</label>
               <select id="availability-listing" name="listing_id" required defaultValue="">
                 <option value="" disabled>Select a listing</option>
-                {workspace.listings.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {workspace.listings.map((item: ListingOption) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
               <label htmlFor="availability-outcome">Observation</label>
               <select id="availability-outcome" name="outcome" required defaultValue="UNKNOWN">
