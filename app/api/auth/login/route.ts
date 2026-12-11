@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { writeSession } from "@/lib/auth-session";
+import { hasValidRequestOrigin } from "@/lib/request-origin";
 
 function authConfig(): { url: string; anonKey: string } | null {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
@@ -15,7 +16,7 @@ function authConfig(): { url: string; anonKey: string } | null {
 }
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!hasValidRequestOrigin(request)) {
     return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   }
   const config = authConfig();
