@@ -3,7 +3,7 @@ import { hasValidRequestOrigin } from "@/lib/request-origin";
 import { publicAppUrl } from "@/lib/public-origin";
 
 function authConfig(): { url: string; anonKey: string } | null {
-  const url = process.env.SUPABASE_URL?.trim().replace(/\\/+$/, "");
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) return null;
   try {
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     return redirect("/login?error=invalid");
   }
   const email = String(form.get("email") ?? "").trim().slice(0, 254);
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return redirect("/login?error=invalid");
   }
 
