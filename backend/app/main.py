@@ -293,7 +293,7 @@ async def list_verification_history(
         response = await client.get(
             f"{settings.url}/rest/v1/verification_records",
             params={
-                "select": "id,listing_id,outcome,reviewer_id,reviewed_at,next_review_at",
+                "select": "id,listing_id,outcome,reviewer_id,reviewed_at,next_review_at,evidence_summary,evidence_reference",
                 "listing_id": f"eq.{listing_id}",
                 "order": "reviewed_at.desc",
                 "limit": "50",
@@ -377,7 +377,7 @@ async def list_availability_history(
         response = await client.get(
             f"{settings.url}/rest/v1/availability_checks",
             params={
-                "select": "id,listing_id,outcome,checked_at",
+                "select": "id,listing_id,outcome,checked_at,observation",
                 "listing_id": f"eq.{listing_id}",
                 "order": "checked_at.desc",
                 "limit": "50",
