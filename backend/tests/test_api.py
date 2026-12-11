@@ -538,6 +538,38 @@ def test_authenticated_user_can_submit_private_risk_report_without_public_identi
         teardown()
 
 
+
+def test_risk_report_rate_limit_is_returned_as_http_429():
+    import asyncio
+    from fastapi import HTTPException
+    from app.main import submit_risk_report
+    from app.schemas import RiskReportCreate
+    from app.supabase import CurrentUser, SupabaseSettings
+
+    class FakeResponse:
+        status_code = 429
+
+    class FakeClient:
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    try:
+        asyncio.run(submit_risk_report(
+            listing_id=SUBMISSION_ID,
+            payload=RiskReportCreate(
+                reason_code="impersonation",
+                description="The listing appears to impersonate an official organization.",
+            ),
+            authorization="Bearer reporter-token",
+            user=CurrentUser(id=USER_ID),
+            settings=SupabaseSettings(url="https://konam-test.supabase.co", anon_key="test-anon-key"),
+            client=FakeClient(),
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 429
+    else:
+        raise AssertionError("Expected rate-limit response")
+
 def test_moderator_availability_endpoint_does_not_accept_authenticity_fields(monkeypatch):
     def handler(request):
         if request.url.path == "/auth/v1/user":
