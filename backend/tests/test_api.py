@@ -103,6 +103,9 @@ def test_public_listing_search_filter_sort_and_pagination_are_bounded(monkeypatc
         assert len(body["items"]) == 1
         assert "evidence_reference" not in body["items"][0]
         assert "moderator_reason" not in body["items"][0]
+        assert "identity" in body["items"][0]["authenticity_explanation"].lower()
+        assert "safety" in body["items"][0]["availability_explanation"].lower()
+        assert "risk-free" in body["items"][0]["risk_explanation"].lower()
         assert seen["category"] == "eq.privacy-security"
         assert seen["order"] == "name.asc"
         assert seen["limit"] == "20"
@@ -456,3 +459,160 @@ def test_submission_workspace_routes_are_closed_when_feature_flag_is_off(monkeyp
         ),
     ]
     assert [response.status_code for response in responses] == [404, 404, 404, 404]
+
+
+
+def test_moderator_verification_endpoint_records_evidence_and_reviewer(monkeypatch):
+    def handler(request):
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": USER_ID})
+        if request.url.path == "/rest/v1/profiles":
+            return httpx.Response(200, json=[{"role": "moderator"}])
+        assert request.url.path == "/rest/v1/rpc/record_listing_verification"
+        import json
+        body = json.loads(request.content)
+        assert body["p_listing_id"] == SUBMISSION_ID
+        assert body["p_outcome"] == "DISPUTED"
+        assert body["p_evidence_summary"].startswith("Conflicting")
+        return httpx.Response(200, json=[{
+            "id": SUBMISSION_ID,
+            "listing_id": SUBMISSION_ID,
+            "outcome": "DISPUTED",
+            "reviewer_id": USER_ID,
+            "reviewed_at": "2026-12-11T00:00:00Z",
+            "next_review_at": None,
+            "evidence_summary": "Conflicting official references need investigation.",
+            "evidence_reference": None,
+        }])
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.post(
+            f"/api/v1/moderation/listings/{SUBMISSION_ID}/verification",
+            headers={"Authorization": "Bearer moderator-token"},
+            json={
+                "outcome": "DISPUTED",
+                "evidence_summary": "Conflicting official references need investigation.",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["outcome"] == "DISPUTED"
+        assert response.json()["reviewer_id"] == USER_ID
+    finally:
+        teardown()
+
+
+def test_authenticated_user_can_submit_private_risk_report_without_public_identity(monkeypatch):
+    def handler(request):
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": USER_ID})
+        assert request.url.path == "/rest/v1/rpc/submit_risk_report"
+        import json
+        body = json.loads(request.content)
+        assert body == {
+            "p_listing_id": SUBMISSION_ID,
+            "p_reason_code": "impersonation",
+            "p_description": "The listing appears to impersonate an official organization.",
+        }
+        return httpx.Response(200, json=[{
+            "id": SUBMISSION_ID,
+            "status": "NEW",
+            "created_at": "2026-12-11T00:00:00Z",
+        }])
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.post(
+            f"/api/v1/listings/{SUBMISSION_ID}/reports",
+            headers={"Authorization": "Bearer reporter-token"},
+            json={
+                "reason_code": "impersonation",
+                "description": "The listing appears to impersonate an official organization.",
+            },
+        )
+        assert response.status_code == 201
+        assert response.json()["status"] == "NEW"
+        assert "reporter_id" not in response.json()
+        assert "description" not in response.json()
+    finally:
+        teardown()
+
+
+
+def test_risk_report_rate_limit_is_returned_as_http_429():
+    import asyncio
+    from fastapi import HTTPException
+    from app.main import submit_risk_report
+    from app.schemas import RiskReportCreate
+    from app.supabase import CurrentUser, SupabaseSettings
+
+    class FakeResponse:
+        status_code = 429
+
+    class FakeClient:
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    try:
+        asyncio.run(submit_risk_report(
+            listing_id=SUBMISSION_ID,
+            payload=RiskReportCreate(
+                reason_code="impersonation",
+                description="The listing appears to impersonate an official organization.",
+            ),
+            authorization="Bearer reporter-token",
+            user=CurrentUser(id=USER_ID),
+            settings=SupabaseSettings(url="https://konam-test.supabase.co", anon_key="test-anon-key"),
+            client=FakeClient(),
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 429
+    else:
+        raise AssertionError("Expected rate-limit response")
+
+def test_moderator_availability_endpoint_does_not_accept_authenticity_fields(monkeypatch):
+    def handler(request):
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": USER_ID})
+        if request.url.path == "/rest/v1/profiles":
+            return httpx.Response(200, json=[{"role": "moderator"}])
+        assert request.url.path == "/rest/v1/rpc/record_availability_check"
+        import json
+        body = json.loads(request.content)
+        assert body == {
+            "p_listing_id": SUBMISSION_ID,
+            "p_outcome": "CHECK_FAILED",
+            "p_observation": "Manual check could not complete.",
+        }
+        return httpx.Response(200, json=[{
+            "id": SUBMISSION_ID,
+            "listing_id": SUBMISSION_ID,
+            "outcome": "CHECK_FAILED",
+            "checked_at": "2026-12-11T00:00:00Z",
+            "observation": "Manual check could not complete.",
+        }])
+
+    configure(monkeypatch, handler)
+    try:
+        response = client.post(
+            f"/api/v1/moderation/listings/{SUBMISSION_ID}/availability",
+            headers={"Authorization": "Bearer moderator-token"},
+            json={
+                "outcome": "CHECK_FAILED",
+                "observation": "Manual check could not complete.",
+                "authenticity_status": "VERIFIED",
+            },
+        )
+        assert response.status_code == 422
+        response = client.post(
+            f"/api/v1/moderation/listings/{SUBMISSION_ID}/availability",
+            headers={"Authorization": "Bearer moderator-token"},
+            json={
+                "outcome": "CHECK_FAILED",
+                "observation": "Manual check could not complete.",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["outcome"] == "CHECK_FAILED"
+    finally:
+        teardown()

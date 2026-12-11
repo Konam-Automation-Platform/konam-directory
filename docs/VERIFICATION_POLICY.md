@@ -22,27 +22,37 @@ A claim made only on the onion service itself is not independent proof of owners
 
 ## Review record
 
-Record reviewer, date, evidence summary, public references where safe, outcome, and next review date. Do not store sensitive whistleblower identities, private communications, or unnecessary personal data.
+Every decision records the reviewer, date, evidence summary, safe evidence reference, outcome, and optional next review date. Keep private source identities, sensitive communications, and unnecessary personal data out of evidence summaries and references.
 
 ## Availability is separate
 
-Availability status describes a limited technical observation at a stated time:
+Availability status describes a limited human-recorded technical observation at a stated time:
 - UNKNOWN
 - AVAILABLE
 - UNAVAILABLE
 - CHECK_FAILED
 
-A failed check may reflect temporary network conditions. A successful check does not establish legitimacy.
+A failed check may reflect temporary network conditions. A successful check does not establish legitimacy. Recording availability never changes authenticity.
 
 ## Risk is separate
 
-Risk status communicates known reports and review state:
+Risk status communicates a cautious, moderator-reviewed summary:
 - NO_KNOWN_CONCERNS_REPORTED
 - CAUTION
 - HIGH_RISK
 - UNDER_INVESTIGATION
 
-Use cautious wording. Do not display a green shield or equivalent guarantee merely because no reports are known.
+NO_KNOWN_CONCERNS_REPORTED is not a safety rating or guarantee. Individual reports remain private allegations until assessed; do not display a reporter's description as an established fact. Risk reports retain private reporter identity, details, severity, assignment, internal notes, and triage history. Moderators may triage, escalate, resolve, or dismiss a report with an audit record.
+
+## Public explanations
+
+- VERIFIED: "Available evidence supports the listed identity. This is not a safety guarantee."
+- UNVERIFIED: "The listed identity has not been independently established."
+- DISPUTED: "Conflicting evidence or an identity concern is under review."
+- AVAILABLE: "A check observed a response at the time shown; this does not establish safety or authenticity."
+- UNAVAILABLE: "A check did not observe a response at the time shown; this may be temporary."
+- CHECK_FAILED: "The check could not complete; no conclusion about the service can be drawn."
+- NO_KNOWN_CONCERNS_REPORTED: "No concerns are currently reflected in the directory's reviewed risk status. This does not mean risk-free."
 
 ## Initial operating model
 

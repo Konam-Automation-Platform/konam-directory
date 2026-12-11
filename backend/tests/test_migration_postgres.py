@@ -53,7 +53,7 @@ def migrated_database():
         conn.execute("grant execute on function auth.uid() to anon, authenticated")
 
         migration_dir = os.path.join(os.path.dirname(__file__), "..", "migrations")
-        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql", "0003_submission_abuse_controls.sql", "0004_tor_v3_checksum_validation.sql"):
+        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql", "0003_submission_abuse_controls.sql", "0004_tor_v3_checksum_validation.sql", "0005_verification_risk_reporting.sql"):
             with open(os.path.join(migration_dir, filename), encoding="utf-8") as sql_file:
                 conn.execute(sql_file.read())
 
@@ -337,3 +337,111 @@ def test_submission_function_enforces_five_per_hour_quota(migrated_database):
                     ("Rate test overflow", make_onion("quota-overflow"), "Must be rate limited", migrated_database["category"]),
                 )
         assert rate_error.value.sqlstate == "PT429"
+
+
+def test_verification_record_updates_authenticity_with_reviewer_and_evidence(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        result = conn.execute(
+            """select outcome::text, reviewer_id
+               from public.record_listing_verification(
+                   %s, 'VERIFIED', 'Independent official contact and matching published key',
+                   'https://official.example/identity', null
+               )""",
+            (migrated_database["active_id"],),
+        ).fetchone()
+        assert result == ("VERIFIED", migrated_database["moderator"])
+    with psycopg.connect(DATABASE_URL) as conn:
+        listing = conn.execute(
+            "select authenticity_status::text, reviewed_by from public.listings where id = %s",
+            (migrated_database["active_id"],),
+        ).fetchone()
+        evidence = conn.execute(
+            "select outcome::text, evidence_reference, reviewer_id from public.verification_records where listing_id = %s",
+            (migrated_database["active_id"],),
+        ).fetchone()
+        assert listing == ("VERIFIED", migrated_database["moderator"])
+        assert evidence == ("VERIFIED", "https://official.example/identity", migrated_database["moderator"])
+
+
+def test_availability_observation_is_separate_from_authenticity(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        conn.execute(
+            "select * from public.record_availability_check(%s, 'UNAVAILABLE', 'Timed out during manual observation')",
+            (migrated_database["active_id"],),
+        )
+    with psycopg.connect(DATABASE_URL) as conn:
+        listing = conn.execute(
+            "select availability_status::text, authenticity_status::text, last_checked_at from public.listings where id = %s",
+            (migrated_database["active_id"],),
+        ).fetchone()
+        history_count = conn.execute(
+            "select count(*) from public.availability_checks where listing_id = %s",
+            (migrated_database["active_id"],),
+        ).fetchone()[0]
+        assert listing[0] == "UNAVAILABLE"
+        assert listing[1] == "VERIFIED"
+        assert listing[2] is not None
+        assert history_count == 1
+
+
+def test_risk_report_is_private_and_moderator_triage_is_audited(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        report_id = conn.execute(
+            """select id from public.submit_risk_report(
+                %s, 'impersonation', 'The service appears to impersonate an independently documented organization.'
+            )"""
+            ,
+            (migrated_database["active_id"],),
+        ).fetchone()[0]
+        # Reporter cannot read private report contents or identity, even for their own report.
+        assert conn.execute("select count(*) from public.risk_reports").fetchone()[0] == 0
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["moderator"]),))
+        result = conn.execute(
+            """select status::text, severity::text
+               from public.triage_risk_report(%s, 'ESCALATED', 'HIGH', 'UNDER_INVESTIGATION', 'Conflicting identity evidence requires senior review')""",
+            (report_id,),
+        ).fetchone()
+        assert result == ("ESCALATED", "HIGH")
+    with psycopg.connect(DATABASE_URL) as conn:
+        report = conn.execute(
+            "select reporter_id, status::text, severity::text, internal_note from public.risk_reports where id = %s",
+            (report_id,),
+        ).fetchone()
+        listing_risk = conn.execute(
+            "select risk_status::text from public.listings where id = %s",
+            (migrated_database["active_id"],),
+        ).fetchone()[0]
+        audit = conn.execute(
+            "select action from public.moderation_actions where target_id = %s",
+            (report_id,),
+        ).fetchone()[0]
+        assert report == (migrated_database["user_a"], "ESCALATED", "HIGH", "Conflicting identity evidence requires senior review")
+        assert listing_risk == "UNDER_INVESTIGATION"
+        assert audit == "RISK_REPORT_ESCALATED"
+
+
+
+def test_risk_report_submission_is_rate_limited_per_account(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_b"]),))
+        for index in range(5):
+            conn.execute(
+                "select * from public.submit_risk_report(%s, 'other-concern', %s)",
+                (migrated_database["active_id"], f"Report detail number {index} with enough explanatory text."),
+            )
+        with pytest.raises(psycopg.Error) as error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_risk_report(%s, 'other-concern', 'A sixth report must be rate limited.')",
+                    (migrated_database["active_id"],),
+                )
+        assert error.value.sqlstate == "PT429"

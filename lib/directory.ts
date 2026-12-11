@@ -16,6 +16,9 @@ export type DirectoryListing = {
   risk_status: "NO_KNOWN_CONCERNS_REPORTED" | "CAUTION" | "HIGH_RISK" | "UNDER_INVESTIGATION";
   reviewed_at: string | null;
   last_checked_at: string | null;
+  authenticity_explanation: string;
+  availability_explanation: string;
+  risk_explanation: string;
 };
 
 export type ListingPage = {
