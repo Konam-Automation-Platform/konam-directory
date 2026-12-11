@@ -1,4 +1,5 @@
 import httpx
+import os
 from typing import Annotated
 from uuid import UUID
 
@@ -34,6 +35,13 @@ app = FastAPI(
 app.include_router(public_router)
 
 
+def require_submission_workspace_enabled() -> None:
+    """Keep all private submission and moderation routes closed by default."""
+    enabled = os.getenv("DIRECTORY_SUBMISSIONS_ENABLED", "false").strip().lower()
+    if enabled not in {"1", "true", "yes", "on"}:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 @app.get("/api/v1/health", tags=["health"])
 def health() -> dict[str, str]:
     """Return a minimal health response without infrastructure details."""
@@ -45,6 +53,7 @@ def health() -> dict[str, str]:
     response_model=SubmissionRecord,
     status_code=status.HTTP_201_CREATED,
     tags=["submissions"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def create_submission(
     payload: SubmissionCreate,
@@ -55,25 +64,30 @@ async def create_submission(
 ) -> SubmissionRecord:
     """Create a pending submission as the authenticated user, never as a client-selected identity."""
     token = bearer_token(authorization)
-    body = {
-        "submitter_id": str(user.id),
-        "proposed_name": payload.name,
-        "proposed_onion_address": payload.onion_address,
-        "proposed_description": payload.description,
-        "category_id": str(payload.category_id),
-        "evidence_reference": payload.evidence_reference,
-    }
     try:
         response = await client.post(
-            f"{settings.url}/rest/v1/submissions",
-            params={"select": "id,proposed_name,proposed_onion_address,proposed_description,category_id,status,created_at"},
-            headers={**user_headers(settings, token), "Prefer": "return=representation"},
-            json=body,
+            f"{settings.url}/rest/v1/rpc/submit_directory_resource",
+            headers=user_headers(settings, token),
+            json={
+                "p_name": payload.name,
+                "p_onion_address": payload.onion_address,
+                "p_description": payload.description,
+                "p_category_id": str(payload.category_id),
+                "p_evidence_reference": payload.evidence_reference,
+            },
         )
     except httpx.HTTPError:
         raise HTTPException(status_code=503, detail="Submission service unavailable") from None
-    if response.status_code not in (200, 201):
-        if response.status_code in (400, 404, 409, 422):
+    if response.status_code != 200:
+        if response.status_code == 401:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        if response.status_code == 403:
+            raise HTTPException(status_code=403, detail="Submission access denied")
+        if response.status_code == 409:
+            raise HTTPException(status_code=409, detail="This onion address is already listed or awaiting review")
+        if response.status_code == 429:
+            raise HTTPException(status_code=429, detail="Submission limit reached; try again later")
+        if response.status_code in (400, 404, 422):
             raise HTTPException(status_code=422, detail="Submission could not be accepted")
         raise HTTPException(status_code=503, detail="Submission service unavailable")
     try:
@@ -89,6 +103,7 @@ async def create_submission(
     "/api/v1/submissions/mine",
     response_model=list[SubmissionRecord],
     tags=["submissions"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def list_my_submissions(
     authorization: Annotated[str | None, Header()] = None,
@@ -126,6 +141,7 @@ async def list_my_submissions(
     "/api/v1/moderation/submissions",
     response_model=list[ModeratorSubmission],
     tags=["moderation"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def list_pending_submissions(
     authorization: Annotated[str | None, Header()] = None,
@@ -163,6 +179,7 @@ async def list_pending_submissions(
     "/api/v1/moderation/submissions/{submission_id}/decision",
     response_model=ModerationDecisionRecord,
     tags=["moderation"],
+    dependencies=[Depends(require_submission_workspace_enabled)],
 )
 async def decide_submission(
     submission_id: UUID,

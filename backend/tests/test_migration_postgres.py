@@ -2,6 +2,8 @@
 
 The CI job supplies DATABASE_URL. This test never targets a hosted Supabase project.
 """
+import base64
+import hashlib
 import os
 from uuid import uuid4
 
@@ -9,6 +11,16 @@ import psycopg
 import pytest
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+def make_onion(label: str) -> str:
+    """Create a deterministic, checksum-valid Tor v3 address for integration tests."""
+    public_key = hashlib.sha256(label.encode("utf-8")).digest()
+    version = b"\x03"
+    checksum = hashlib.sha3_256(b".onion checksum" + public_key + version).digest()[:2]
+    return base64.b32encode(public_key + checksum + version).decode("ascii").lower() + ".onion"
+
+
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is only set in CI")
 
 
@@ -25,6 +37,9 @@ def migrated_database():
                 end if;
             end $$;
         """)
+        # Match the common Supabase layout: pgcrypto is installed in extensions.
+        conn.execute("create schema extensions")
+        conn.execute("create extension if not exists pgcrypto with schema extensions")
         conn.execute("create schema auth")
         conn.execute("create table auth.users (id uuid primary key, raw_user_meta_data jsonb not null default '{}'::jsonb)")
         conn.execute("""
@@ -38,12 +53,13 @@ def migrated_database():
         conn.execute("grant execute on function auth.uid() to anon, authenticated")
 
         migration_dir = os.path.join(os.path.dirname(__file__), "..", "migrations")
-        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql"):
+        for filename in ("0001_initial_schema.sql", "0002_secure_moderation.sql", "0003_submission_abuse_controls.sql", "0004_tor_v3_checksum_validation.sql"):
             with open(os.path.join(migration_dir, filename), encoding="utf-8") as sql_file:
                 conn.execute(sql_file.read())
 
         user_a, user_b, moderator = uuid4(), uuid4(), uuid4()
         category = uuid4()
+        inactive_category = uuid4()
         conn.execute(
             "insert into auth.users (id, raw_user_meta_data) values (%s, %s), (%s, %s), (%s, %s)",
             (user_a, '{"display_name":"Submitter A","role":"administrator"}',
@@ -56,12 +72,17 @@ def migrated_database():
                values (%s, 'privacy-tools', 'Privacy Tools', 'Public category')""",
             (category,),
         )
+        conn.execute(
+            """insert into public.categories (id, slug, name, description, is_active)
+               values (%s, 'inactive-category', 'Inactive Category', 'Not available for submissions', false)""",
+            (inactive_category,),
+        )
         active_id = uuid4()
         conn.execute(
             """insert into public.listings
                (id, category_id, name, onion_address, description, publication_status)
                values (%s, %s, 'Active listing', %s, 'Public description', 'ACTIVE')""",
-            (active_id, category, "a" * 56 + ".onion"),
+            (active_id, category, make_onion("active-listing")),
         )
         submission_a, submission_b, duplicate_submission = uuid4(), uuid4(), uuid4()
         conn.execute(
@@ -72,15 +93,15 @@ def migrated_database():
                (%s, %s, 'A submission', %s, 'Private submission A', %s, 'https://evidence.example/a'),
                (%s, %s, 'B submission', %s, 'Private submission B', %s, null),
                (%s, %s, 'Duplicate address submission', %s, 'Must fail atomically', %s, null)""",
-            (submission_a, user_a, "c" * 56 + ".onion", category,
-             submission_b, user_b, "d" * 56 + ".onion", category,
-             duplicate_submission, user_b, "a" * 56 + ".onion", category),
+            (submission_a, user_a, make_onion("submission-a"), category,
+             submission_b, user_b, make_onion("submission-b"), category,
+             duplicate_submission, user_b, make_onion("active-listing"), category),
         )
     return {
         "user_a": user_a, "user_b": user_b, "moderator": moderator,
         "active_id": active_id, "submission_a": submission_a,
         "submission_b": submission_b, "duplicate_submission": duplicate_submission,
-        "category": category,
+        "category": category, "inactive_category": inactive_category,
     }
 
 
@@ -116,6 +137,14 @@ def test_submitter_reads_only_own_submission_and_cannot_write_listings(migrated_
                        (category_id, name, onion_address, description)
                        select id, 'Injected', %s, 'No direct writes' from public.categories limit 1""",
                     ("e" * 56 + ".onion",),
+                )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction():
+                conn.execute(
+                    """insert into public.submissions
+                       (submitter_id, proposed_name, proposed_onion_address, proposed_description, category_id)
+                       values (%s, 'Direct write', %s, 'Must use protected RPC', %s)""",
+                    (migrated_database["user_a"], "j" * 56 + ".onion", migrated_database["category"]),
                 )
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction():
@@ -172,7 +201,7 @@ def test_moderator_approval_creates_listing_and_audit_atomically(migrated_databa
         ).fetchone()
         listing = conn.execute(
             "select publication_status::text from public.listings where onion_address = %s",
-            ("c" * 56 + ".onion",),
+            (make_onion("submission-a"),),
         ).fetchone()[0]
         assert status == "APPROVED"
         assert audit == ("SUBMISSION_APPROVED", "Evidence reviewed and accepted")
@@ -230,5 +259,81 @@ def test_moderator_can_reject_with_audited_reason(migrated_database):
         ).fetchone()[0] == "SUBMISSION_REJECTED"
         assert conn.execute(
             "select count(*) from public.listings where onion_address = %s",
-            ("d" * 56 + ".onion",),
+            (make_onion("submission-b"),),
         ).fetchone()[0] == 0
+
+
+def test_submission_function_rejects_invalid_v3_checksum(migrated_database):
+    valid_address = make_onion("checksum-validation")
+    replacement = "a" if valid_address[0] != "a" else "b"
+    invalid_address = replacement + valid_address[1:]
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.Error) as error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Invalid checksum", invalid_address, "Must be rejected by database checksum validation", migrated_database["category"]),
+                )
+        assert error.value.sqlstate == "22023"
+
+
+def test_submission_function_rejects_inactive_category(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.Error) as error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Inactive category", make_onion("inactive-category"), "Must reject inactive category", migrated_database["inactive_category"]),
+                )
+        assert error.value.sqlstate == "22023"
+
+
+def test_submission_function_rejects_active_and_pending_duplicates(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        # Seed a fresh pending address because earlier moderation tests approve/reject
+        # the other fixture submissions in this shared module-scoped database.
+        conn.execute(
+            """insert into public.submissions
+               (submitter_id, proposed_name, proposed_onion_address, proposed_description, category_id)
+               values (%s, 'Pending duplicate fixture', %s, 'Still pending', %s)""",
+            (migrated_database["user_b"], make_onion("pending-duplicate"), migrated_database["category"]),
+        )
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        with pytest.raises(psycopg.Error) as active_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Duplicate active", make_onion("active-listing"), "Duplicate active listing", migrated_database["category"]),
+                )
+        assert active_error.value.sqlstate == "23505"
+
+        with pytest.raises(psycopg.Error) as pending_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Duplicate pending", make_onion("pending-duplicate"), "Duplicate pending address", migrated_database["category"]),
+                )
+        assert pending_error.value.sqlstate == "23505"
+
+
+def test_submission_function_enforces_five_per_hour_quota(migrated_database):
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute("set role authenticated")
+        conn.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(migrated_database["user_a"]),))
+        for index, letter in enumerate(("quota-e", "quota-f", "quota-g", "quota-h")):
+            conn.execute(
+                "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                (f"Rate test {index}", make_onion(letter), "Rate limit integration test", migrated_database["category"]),
+            )
+        with pytest.raises(psycopg.Error) as rate_error:
+            with conn.transaction():
+                conn.execute(
+                    "select * from public.submit_directory_resource(%s, %s, %s, %s, null)",
+                    ("Rate test overflow", make_onion("quota-overflow"), "Must be rate limited", migrated_database["category"]),
+                )
+        assert rate_error.value.sqlstate == "PT429"

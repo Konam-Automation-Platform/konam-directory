@@ -181,3 +181,15 @@ a:focus-visible { outline: 3px solid #c27c32; outline-offset: 4px; border-radius
 .auth-form button { justify-content: center; margin-top: 10px; }
 .form-error { margin: 6px 0; color: #a32626; font-size: 12px; }
 .form-help { max-width: 620px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+
+/* Contributor workspace */
+.submission-list { display: grid; gap: 0; padding: 0; margin: 0; list-style: none; text-align: left; }
+.submission-list li { display: grid; gap: 8px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.submission-list li strong { color: var(--ink); }
+.submission-list li span { color: var(--green); font-size: 12px; font-weight: 700; }
+.submission-list li p, .submission-list li time { margin: 0; color: var(--muted); font-size: 13px; }
+.inline-form { display: inline; }
+.inline-form button { border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }
+.auth-form textarea, .auth-form select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #cbd5cd; border-radius: 4px; background: white; color: var(--ink); font: inherit; }
+.auth-form textarea:focus-visible, .auth-form select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }

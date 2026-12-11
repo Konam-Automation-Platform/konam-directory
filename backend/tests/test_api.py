@@ -14,6 +14,7 @@ ONION = "6tlgxclkojrl64d3bkgzqu5not2oiabk35ote4wjkwrvvjpsgx7yulad.onion"
 def configure(monkeypatch, handler):
     monkeypatch.setenv("SUPABASE_URL", "https://konam-test.supabase.co")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "test-anon-key")
+    monkeypatch.setenv("DIRECTORY_SUBMISSIONS_ENABLED", "true")
 
     async def override_client():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock:
@@ -145,6 +146,7 @@ def test_public_listing_rejects_invalid_filters_and_private_fields(monkeypatch):
 def test_submission_requires_bearer_token(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://konam-test.supabase.co")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "test-anon-key")
+    monkeypatch.setenv("DIRECTORY_SUBMISSIONS_ENABLED", "true")
     response = client.post("/api/v1/submissions", json={})
     assert response.status_code == 401
 
@@ -154,14 +156,16 @@ def test_create_submission_uses_verified_user_and_never_accepts_client_role(monk
         if request.url.path == "/auth/v1/user":
             assert request.headers["authorization"] == "Bearer valid-user-token"
             return httpx.Response(200, json={"id": USER_ID, "email": "private@example.test"})
-        assert request.url.path == "/rest/v1/submissions"
+        assert request.url.path == "/rest/v1/rpc/submit_directory_resource"
         import json
         body = json.loads(request.content)
-        assert body["submitter_id"] == USER_ID
-        assert "status" not in body
-        assert "role" not in body
+        assert body["p_name"] == "Test service"
+        assert body["p_onion_address"] == ONION
+        assert body["p_category_id"] == CATEGORY_ID
+        assert "p_submitter_id" not in body
+        assert "p_status" not in body
         assert request.headers["authorization"] == "Bearer valid-user-token"
-        return httpx.Response(201, json=[{
+        return httpx.Response(200, json=[{
             "id": SUBMISSION_ID,
             "proposed_name": "Test service",
             "proposed_onion_address": ONION,
@@ -392,3 +396,63 @@ def test_public_listing_detail_rejects_invalid_uuid(monkeypatch):
         assert response.status_code == 422
     finally:
         teardown()
+
+
+
+def test_submission_rpc_maps_duplicate_and_rate_limit_errors(monkeypatch):
+    from app.main import create_submission
+    from app.schemas import SubmissionCreate
+    from app.supabase import CurrentUser, SupabaseSettings
+
+    class FakeResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+    class FakeClient:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse(self.status_code)
+
+    import asyncio
+    payload = SubmissionCreate(
+        name="Test service",
+        onion_address=ONION,
+        description="A directory test entry",
+        category_id=CATEGORY_ID,
+    )
+    for remote_status, expected_status in ((409, 409), (429, 429)):
+        try:
+            asyncio.run(create_submission(
+                payload=payload,
+                authorization="Bearer valid-user-token",
+                user=CurrentUser(id=USER_ID),
+                settings=SupabaseSettings(url="https://konam-test.supabase.co", anon_key="test-anon-key"),
+                client=FakeClient(remote_status),
+            ))
+        except Exception as exc:
+            assert getattr(exc, "status_code", None) == expected_status
+        else:
+            raise AssertionError("Expected submission error")
+
+
+def test_submission_workspace_routes_are_closed_when_feature_flag_is_off(monkeypatch):
+    monkeypatch.setenv("DIRECTORY_SUBMISSIONS_ENABLED", "false")
+    payload = {
+        "name": "Disabled test service",
+        "onion_address": ONION,
+        "description": "Must not be accepted while disabled",
+        "category_id": CATEGORY_ID,
+    }
+    headers = {"Authorization": "Bearer not-used"}
+    responses = [
+        client.post("/api/v1/submissions", json=payload),
+        client.get("/api/v1/submissions/mine"),
+        client.get("/api/v1/moderation/submissions"),
+        client.post(
+            f"/api/v1/moderation/submissions/{SUBMISSION_ID}/decision",
+            json={"decision": "APPROVED", "reason": "Disabled test"},
+        ),
+    ]
+    assert [response.status_code for response in responses] == [404, 404, 404, 404]

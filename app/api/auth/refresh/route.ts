@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearSession, readSession, writeSession } from "@/lib/auth-session";
+import { hasValidRequestOrigin } from "@/lib/request-origin";
+import { publicAppUrl } from "@/lib/public-origin";
 
 function authConfig(): { url: string; anonKey: string } | null {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
@@ -14,20 +16,28 @@ function authConfig(): { url: string; anonKey: string } | null {
   return { url, anonKey };
 }
 
+function redirect(path: string): NextResponse {
+  const destination = publicAppUrl(path);
+  if (!destination) {
+    return NextResponse.json({ error: "Application origin is not configured" }, { status: 503 });
+  }
+  return NextResponse.redirect(destination, 303);
+}
+
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!hasValidRequestOrigin(request)) {
     return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   }
 
   const session = await readSession();
   if (!session) {
     await clearSession();
-    return NextResponse.redirect(new URL("/login?error=session", request.url), 303);
+    return redirect("/login?error=session");
   }
 
   const config = authConfig();
   if (!config) {
-    return NextResponse.redirect(new URL("/login?error=unavailable", request.url), 303);
+    return redirect("/login?error=unavailable");
   }
 
   try {
@@ -42,7 +52,7 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok) {
       await clearSession();
-      return NextResponse.redirect(new URL("/login?error=session", request.url), 303);
+      return redirect("/login?error=session");
     }
 
     const data: unknown = await response.json();
@@ -54,15 +64,15 @@ export async function POST(request: NextRequest) {
       data.expires_in <= 0
     ) {
       await clearSession();
-      return NextResponse.redirect(new URL("/login?error=session", request.url), 303);
+      return redirect("/login?error=session");
     }
 
     await writeSession(
       { accessToken: data.access_token, refreshToken: data.refresh_token },
       data.expires_in
     );
-    return NextResponse.redirect(new URL("/submit", request.url), 303);
+    return redirect("/submit");
   } catch {
-    return NextResponse.redirect(new URL("/login?error=unavailable", request.url), 303);
+    return redirect("/login?error=unavailable");
   }
 }
