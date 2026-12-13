@@ -59,17 +59,34 @@ async function signIn(email, password, roleLabel) {
 }
 
 async function getOwnSubmissions(session, roleLabel) {
-  const response = await safeFetch(new URL("/api/v1/submissions/mine", apiUrl), {
-    headers: { accept: "application/json", authorization: `Bearer ${session.accessToken}` }
+  // The application feature flag keeps the API workspace closed in this staging
+  // environment. Exercise Supabase RLS directly so ownership can still be
+  // verified without enabling submissions or writing staging data.
+  const url = new URL("/rest/v1/submissions", supabaseUrl);
+  url.searchParams.set("select", "id,proposed_name");
+  url.searchParams.set("limit", "100");
+  const response = await safeFetch(url, {
+    headers: {
+      apikey: anonKey,
+      accept: "application/json",
+      authorization: `Bearer ${session.accessToken}`
+    }
   });
-  assert.equal(response.status, 200, `${roleLabel} own-submissions API should return 200`);
+  assert.equal(response.status, 200, `${roleLabel} RLS-protected submissions query should return 200`);
   const body = await response.json();
-  assert.ok(Array.isArray(body), `${roleLabel} own-submissions response must be an array`);
+  assert.ok(Array.isArray(body), `${roleLabel} RLS response must be an array`);
   for (const item of body) {
     assert.equal(typeof item.id, "string", "submission id missing");
     assert.equal(typeof item.proposed_name, "string", "submission name missing");
   }
   return body;
+}
+
+async function assertWorkspaceApiClosed(session, roleLabel) {
+  const response = await safeFetch(new URL("/api/v1/submissions/mine", apiUrl), {
+    headers: { accept: "application/json", authorization: `Bearer ${session.accessToken}` }
+  });
+  assert.equal(response.status, 404, `${roleLabel} workspace API must remain disabled in staging`);
 }
 
 async function getPage(path, session, roleLabel) {
@@ -94,7 +111,9 @@ assert.notEqual(submitter.userId, moderator.userId, "Test accounts must be disti
 
 const [submitterRows, moderatorRows] = await Promise.all([
   getOwnSubmissions(submitter, "submitter"),
-  getOwnSubmissions(moderator, "moderator")
+  getOwnSubmissions(moderator, "moderator"),
+  assertWorkspaceApiClosed(submitter, "submitter"),
+  assertWorkspaceApiClosed(moderator, "moderator")
 ]);
 const submitterIds = new Set(submitterRows.map((row) => row.id));
 const moderatorIds = new Set(moderatorRows.map((row) => row.id));
@@ -130,8 +149,8 @@ console.log(JSON.stringify({
   checks: [
     "submitter and moderator credentials authenticate independently",
     "both accounts can access their authenticated workspace routes",
-    "submission feature remains closed for both accounts",
-    "private submission IDs are disjoint between accounts",
+    "submission feature remains closed at the application and API layers",
+    "Supabase row-level security returns disjoint private submission IDs for each account",
     "workspace HTML does not expose the other account's submission names"
   ],
   counts: { submitter: submitterRows.length, moderator: moderatorRows.length }
