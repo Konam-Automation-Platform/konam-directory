@@ -55,7 +55,18 @@ async function signIn(email, password, roleLabel) {
   const user = await userResponse.json();
   assert.ok(user.id, `${roleLabel} authenticated user id missing`);
   assert.equal(String(user.email).toLowerCase(), email.toLowerCase(), `${roleLabel} account mismatch`);
-  return { cookieHeader, userId: user.id, accessToken: cookiePairs.find((v) => v.startsWith("konam_directory_access=")).slice("konam_directory_access=".length) };
+  const accessToken = cookiePairs.find((v) => v.startsWith("konam_directory_access=")).slice("konam_directory_access=".length);
+  const profileUrl = new URL("/rest/v1/profiles", supabaseUrl);
+  profileUrl.searchParams.set("select", "role");
+  profileUrl.searchParams.set("id", `eq.${user.id}`);
+  const profileResponse = await safeFetch(profileUrl, {
+    headers: { apikey: anonKey, authorization: `Bearer ${accessToken}`, accept: "application/json" }
+  });
+  assert.equal(profileResponse.status, 200, `${roleLabel} profile role lookup should succeed under RLS`);
+  const profiles = await profileResponse.json();
+  assert.ok(Array.isArray(profiles) && profiles.length === 1, `${roleLabel} must have exactly one visible profile`);
+  assert.equal(profiles[0].role, roleLabel, `${roleLabel} account has the wrong database role`);
+  return { cookieHeader, userId: user.id, accessToken };
 }
 
 async function getOwnSubmissions(session, roleLabel) {
