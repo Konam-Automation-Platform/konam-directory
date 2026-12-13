@@ -1,0 +1,38 @@
+name: Authenticated staging acceptance
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 18 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: authenticated-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  authenticated-staging:
+    name: Submitter and moderator staging checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DIRECTORY_STAGING_BASE_URL: ${{ vars.DIRECTORY_STAGING_BASE_URL }}
+      DIRECTORY_STAGING_API_URL: ${{ vars.DIRECTORY_STAGING_API_URL }}
+      SUPABASE_URL: ${{ secrets.DIRECTORY_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.DIRECTORY_SUPABASE_ANON_KEY }}
+      DIRECTORY_SUBMITTER_EMAIL: ${{ secrets.DIRECTORY_SUBMITTER_EMAIL }}
+      DIRECTORY_SUBMITTER_PASSWORD: ${{ secrets.DIRECTORY_SUBMITTER_PASSWORD }}
+      DIRECTORY_MODERATOR_EMAIL: ${{ secrets.DIRECTORY_MODERATOR_EMAIL }}
+      DIRECTORY_MODERATOR_PASSWORD: ${{ secrets.DIRECTORY_MODERATOR_PASSWORD }}
+      DIRECTORY_SUBMISSIONS_ENABLED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run authenticated staging acceptance checks
+        run: node scripts/authenticated-staging-smoke.mjs
