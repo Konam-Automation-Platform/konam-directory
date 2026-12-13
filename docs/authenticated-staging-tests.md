@@ -18,7 +18,7 @@ Use dedicated non-production test accounts. Do not reuse personal credentials. P
 
 ## What it verifies
 
-- Both accounts authenticate through the real staging login route and Supabase Auth.
+- Both accounts authenticate through the real staging login route and Supabase Auth, and their database profile roles are verified as `submitter` and `moderator`.
 - Both authenticated users can load the contributor workspace.
 - The submission workflow remains closed while `DIRECTORY_SUBMISSIONS_ENABLED=false`.
 - The two accounts query the submissions table directly with their own Supabase access tokens; row-level security must return disjoint private submission IDs. This checks ownership without enabling the application submission feature or creating data. The app's authenticated workspace pages are also checked for cross-account leakage.
