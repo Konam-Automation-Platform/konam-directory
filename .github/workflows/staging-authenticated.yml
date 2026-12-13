@@ -1,0 +1,51 @@
+name: Authenticated staging acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: konam-directory-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  authenticated-staging:
+    name: Authenticated staging security and access checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STAGING_WEB_URL: ${{ secrets.STAGING_WEB_URL }}
+      STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+      STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+      STAGING_SUBMITTER_EMAIL: ${{ secrets.STAGING_SUBMITTER_EMAIL }}
+      STAGING_SUBMITTER_PASSWORD: ${{ secrets.STAGING_SUBMITTER_PASSWORD }}
+      STAGING_MODERATOR_EMAIL: ${{ secrets.STAGING_MODERATOR_EMAIL }}
+      STAGING_MODERATOR_PASSWORD: ${{ secrets.STAGING_MODERATOR_PASSWORD }}
+      EXPECT_SUBMISSIONS_CLOSED: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate required staging secrets
+        run: |
+          python - <<'PY'
+          import os, sys
+          names = [
+              "STAGING_WEB_URL", "STAGING_API_URL", "STAGING_SUPABASE_URL",
+              "STAGING_SUPABASE_ANON_KEY", "STAGING_SUBMITTER_EMAIL",
+              "STAGING_SUBMITTER_PASSWORD", "STAGING_MODERATOR_EMAIL",
+              "STAGING_MODERATOR_PASSWORD",
+          ]
+          missing = [name for name in names if not os.environ.get(name)]
+          if missing:
+              print("Missing repository Actions secrets: " + ", ".join(missing))
+              sys.exit(1)
+          PY
+      - name: Run authenticated staging acceptance tests
+        run: python scripts/staging_auth_acceptance.py
