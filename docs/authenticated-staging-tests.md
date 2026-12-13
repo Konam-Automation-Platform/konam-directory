@@ -21,7 +21,7 @@ Use dedicated non-production test accounts. Do not reuse personal credentials. P
 - Both accounts authenticate through the real staging login route and Supabase Auth.
 - Both authenticated users can load the contributor workspace.
 - The submission workflow remains closed while `DIRECTORY_SUBMISSIONS_ENABLED=false`.
-- The two accounts receive disjoint private submission IDs, and one account's submission names do not appear in the other account's rendered workspace.
+- The two accounts query the submissions table directly with their own Supabase access tokens; row-level security must return disjoint private submission IDs. This checks ownership without enabling the application submission feature or creating data. The app's authenticated workspace pages are also checked for cross-account leakage.
 
 The workflow runs manually and on weekday schedule. It is deliberately separate from the regular PR CI because it requires credentials and a live staging deployment. Run it after each staging deployment and before accepting a milestone. Extend the script with moderator-only review and risk-report checks when those B5 routes are deployed.
 
