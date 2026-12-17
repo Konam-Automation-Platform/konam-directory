@@ -43,3 +43,8 @@ The detail endpoint returns only the same allowlisted public projection as searc
 ## Project documentation
 
 See [docs/](docs/) for product requirements, architecture, API, security, moderation, verification, and roadmap.
+
+## Governance
+
+- [Project Governance](docs/governance/PROJECT_GOVERNANCE.md)
+- [Inherited KONAM and KAP Policies](docs/governance/INHERITED_POLICIES.md)
